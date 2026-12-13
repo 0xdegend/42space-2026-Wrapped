@@ -2,7 +2,8 @@
 // before React has drawn anything, and counted byte by byte so the gate can show how far the room has come.
 // The room's loaders are then handed these bytes as blob URLs, so nothing is downloaded twice.
 
-const FILES = { room: "/room/room.glb", mascot: "/room/mascot.glb" } as const;
+// Each address carries a stamp of the file's contents (next.config.ts), which is what lets a browser keep the file.
+const FILES = { room: `/room/room.glb?v=${process.env.ROOM_STAMP}`, mascot: `/room/mascot.glb?v=${process.env.MASCOT_STAMP}` } as const;
 type Key = keyof typeof FILES;
 // used only when the server does not say how long a file is (a compressed or chunked response)
 const ABOUT: Record<Key, number> = { room: 5_900_000, mascot: 1_450_000 };

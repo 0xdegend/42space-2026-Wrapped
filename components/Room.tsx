@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { Suspense, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import meta from "@/public/room/room.json";
 import { easeInOutCubic, easeInQuad, easeOutBack, easeOutCubic, clamp01 } from "@/lib/ease";
@@ -174,8 +175,15 @@ function glowTexture(inner: string, outer: string) {
 
 type Toy = { node: THREE.Object3D; kind: "wobble" | "hop" | "swing" | "bounce" | "flap"; x: number; v: number; hover: boolean; next: number; base: THREE.Vector3; baseQ: THREE.Quaternion; amp: number };
 
+// The room's meshes are Draco-packed. Their decoder is asked for as soon as this file runs, beside the room's
+// download; left to the room's loader, it is only fetched once the whole room has arrived.
+// (This is three's own decoder loader, handed to drei's GLTF loader from three-stdlib, which types its twin: hence
+// the cast below. The two are one interface.)
+const draco = new DRACOLoader().setDecoderPath("/draco/");
+if (typeof window !== "undefined") draco.preload();
+
 function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, onPhaseDone, onDressed, onReady, hotspotRef, screenRef, api, files }: Props & { files: Files }) {
-  const { scene: glb } = useGLTF(files.room, "/draco/");
+  const { scene: glb } = useGLTF(files.room, false, true, (loader) => loader.setDRACOLoader(draco as never));
   const { camera, size, gl, scene } = useThree();
   const cam = camera as THREE.PerspectiveCamera;
 

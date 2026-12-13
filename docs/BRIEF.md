@@ -92,6 +92,19 @@ HTML, so it paints before the room, its code or its 3D files have arrived. The r
 
   The booth's time is its 5.9 MB room file; the gate does not change that, it fills it. `performance` marks
   `wrapped:gate` and `wrapped:ready` are left in for measuring again.
+- **A return visit** shows the gate again (one tap: the choices are remembered) and reads the room from the
+  browser's own copy. `next.config.ts` stamps the two files with a hash of their contents; `lib/boot.ts` asks
+  for `/room/room.glb?v=<stamp>`, and a production server answers that exact address with a one-year
+  `immutable` cache. A re-exported room gets a new stamp at the next build, so nothing stale is kept. Not in
+  development, where the stamp is read once at start. The mesh decoder (`public/draco`) is asked for when the
+  room's code runs, beside the room's download and not after it (`components/Room.tsx`).
+
+  | return visit, booth ready | before | after |
+  |---|---|---|
+  | phone, fast 4G, CPU 4x slower | 1.55 s | 1.46 s |
+  | phone, slow 4G, CPU 4x slower | 2.6 s | 1.7 s |
+
+  A first visit on fast 4G went from 7.95 s to 7.8 s (the decoder no longer waits for the room).
 - The choices are kept in cookies (`wrapped-lang`, `wrapped-sound`; `lib/prefs.ts`), not in the browser's
   storage, so the server draws the gate the way the visitor left it. In the booth the two buttons at the top
   right change them at any time.
