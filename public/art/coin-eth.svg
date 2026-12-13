@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-212.5 -212.5 2345 2345" width="512" height="512">
+  <!-- The ETH token icon as 42's Blitz shows it: the ETH-blue disc (#627EEA) with Ethereum's diamond in white.
+       The diamond's geometry is verbatim from ethereum.org's brand assets (public/images/assets/svgs/eth-diamond-black.svg:
+       its five facets, the centre rhombus split along the axis where it overlaps the two upper facets), each facet in
+       white at the standard ETH token icon's tone (1, .602, .2). The diamond is 3/4 of the disc tall, as in that icon. -->
+  <circle cx="960" cy="960" r="1172.5" fill="#627EEA"/>
+  <path d="M960 80.6L420.2 976.3L960 730.9Z" fill="#fff"/>
+  <path d="M960 80.6L960 730.9L1499.8 976.3Z" fill="#fff" fill-opacity=".602"/>
+  <path d="M959.8 730.9L420 976.3L959.8 1295.4Z" fill="#fff" fill-opacity=".602"/>
+  <path d="M959.8 730.9L1499.7 976.3L959.8 1295.4Z" fill="#fff" fill-opacity=".2"/>
+  <path d="M420 1078.7L959.8 1839.4L959.8 1397.6Z" fill="#fff"/>
+  <path d="M959.8 1397.6L959.8 1839.4L1500 1078.7Z" fill="#fff" fill-opacity=".602"/>
+</svg>
