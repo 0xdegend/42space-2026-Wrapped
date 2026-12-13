@@ -1965,13 +1965,15 @@ dd {
 }
 .gate[data-state="go"] .lane.load .hop {
   transform-origin: 92% 50%;
-  animation: coin-in 0.5s linear forwards;
+  animation: gate-coin-in 0.5s linear forwards;
 }
 .gate[data-state="go"] .lane.load .shade {
   opacity: 0;
   transition: opacity 0.3s 0.2s;
 }
-@keyframes coin-in {
+/* (its own name: the story's Blitz screen has a coin-in of its own, and the later of two keyframes with one name
+   wins everywhere) */
+@keyframes gate-coin-in {
   55% {
     transform: none;
     opacity: 1;
