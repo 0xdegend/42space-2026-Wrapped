@@ -17,6 +17,7 @@ import { easeInOutCubic, easeInQuad, easeOutBack, easeOutCubic, clamp01 } from "
 import { sfx } from "@/lib/sfx";
 import { BW_LOCKUP } from "@/lib/binance-wallet";
 import { boot } from "@/lib/boot";
+import { CREATOR } from "@/lib/creator";
 import type { Copy } from "@/lib/i18n";
 
 export type Phase = "gate" | "opening" | "hub" | "printing" | "ready" | "inserting" | "docking" | "story" | "undocking" | "ejected" | "returning";
@@ -42,6 +43,8 @@ type Props = {
   /** the room has drawn its first frames: it can be shown */
   onReady(): void;
   hotspotRef: RefObject<HTMLButtonElement | null>;
+  /** the chip that names the maker, shown at the terminal's maker's plate while the pointer is on it */
+  makerRef: RefObject<HTMLAnchorElement | null>;
   screenRef: RefObject<HTMLDivElement | null>;
   api: RefObject<RoomHandle | null>;
 };
@@ -158,6 +161,39 @@ function ticketCanvas(name: string, address: string, copy: Copy["ticket"]) {
   return t;
 }
 
+/** The lettering on the terminal's maker's plate (12 x 2.6 cm, blank in the bake): the booth's cream, as if filled into an engraving. */
+function makerLettering(c: HTMLCanvasElement) {
+  const g = c.getContext("2d")!;
+  const label = "BUILT BY";
+  const gap = 34;
+  g.clearRect(0, 0, c.width, c.height);
+  g.fillStyle = "#ffe1a1";
+  g.textBaseline = "alphabetic";
+  const small = `600 64px ${family("--font-mono")}, ui-monospace, monospace`;
+  const big = `800 italic 150px ${family("--font-cond")}, 'Arial Narrow', sans-serif`;
+  g.font = small;
+  g.letterSpacing = "9px";
+  const w0 = g.measureText(label).width;
+  g.font = big;
+  g.letterSpacing = "2px";
+  const w1 = g.measureText(CREATOR.handle).width;
+  // inside the plate's round ends
+  const k = Math.min(1, (c.width - 150) / (w0 + gap + w1));
+  g.translate(c.width / 2, c.height / 2);
+  g.scale(k, k);
+  const x = -(w0 + gap + w1) / 2;
+  g.font = small;
+  g.letterSpacing = "9px";
+  g.globalAlpha = 0.8;
+  g.fillText(label, x, 44);
+  g.font = big;
+  g.letterSpacing = "2px";
+  g.globalAlpha = 0.96;
+  g.fillText(CREATOR.handle, x + w0 + gap, 50);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+}
+
 function glowTexture(inner: string, outer: string) {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
@@ -182,7 +218,7 @@ type Toy = { node: THREE.Object3D; kind: "wobble" | "hop" | "swing" | "bounce" |
 const draco = new DRACOLoader().setDecoderPath("/draco/");
 if (typeof window !== "undefined") draco.preload();
 
-function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, onPhaseDone, onDressed, onReady, hotspotRef, screenRef, api, files }: Props & { files: Files }) {
+function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, onPhaseDone, onDressed, onReady, hotspotRef, makerRef, screenRef, api, files }: Props & { files: Files }) {
   const { scene: glb } = useGLTF(files.room, false, true, (loader) => loader.setDRACOLoader(draco as never));
   const { camera, size, gl, scene } = useThree();
   const cam = camera as THREE.PerspectiveCamera;
@@ -200,6 +236,8 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
     cards: [0, 1, 2].map((i) => `/art/pass-${i}.jpg`),
     note: "/art/note.png",
     rang: { name: "", t: 0 }, // the prop that last sounded, and when
+    maker: 0, // the maker's chip stays up until then
+    touch: false, // the last press was a finger
     lamp: 0,
     keys: [] as { node: THREE.Object3D; y0: number; x: number; v: number }[],
     toys: new Map<string, Toy>(),
@@ -289,8 +327,45 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
         m.material = new THREE.MeshBasicMaterial({ map: tex(`/art/coin-${who}.svg`), transparent: true, toneMapped: false, depthWrite: false });
       }
     });
+    // The maker's plate on the terminal's chin: its lettering on a clear sheet over the baked plate (drawn below, once
+    // the faces are in), and a pad around it for the pointer, since the plate is 12 cm wide.
+    const plate = byName["S_plate"];
+    if (plate && !plate.getObjectByName("D_maker")) {
+      const cv = document.createElement("canvas");
+      cv.width = 1200;
+      cv.height = 260;
+      const map = new THREE.CanvasTexture(cv);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+      const text = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.026), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      text.name = "D_maker";
+      text.position.z = 0.0033; // the plate's face is at 0.003
+      const pad = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.058), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+      pad.name = "X_maker";
+      pad.position.z = 0.004;
+      plate.add(text, pad);
+    }
+    for (const n of ["D_maker", "X_maker"]) {
+      const o = plate?.getObjectByName(n);
+      if (o) byName[n] = o;
+    }
     return byName;
   }, [glb]);
+
+  // ---- the maker's plate: a canvas does not wait for a face, so it is lettered again once the faces are in
+  useEffect(() => {
+    const m = parts["D_maker"] as THREE.Mesh | undefined;
+    if (!m) return;
+    const map = (m.material as THREE.MeshBasicMaterial).map as THREE.CanvasTexture;
+    const draw = () => {
+      makerLettering(map.image as HTMLCanvasElement);
+      map.needsUpdate = true;
+    };
+    draw();
+    Promise.all([document.fonts?.ready, document.fonts?.load(`800 italic 40px ${family("--font-cond")}`, CREATOR.handle), document.fonts?.load(`600 40px ${family("--font-mono")}`, "BUILT BY")])
+      .then(draw)
+      .catch(() => {});
+  }, [parts]);
 
   // ---- toys: every M_ root answers the pointer with a small, physical move (the bake forbids big turns)
   useEffect(() => {
@@ -663,6 +738,20 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
       hs.style.transform = `translate(${((tmp.v.x + 1) / 2) * size.width}px, ${((1 - tmp.v.y) / 2) * size.height}px)`;
       hs.dataset.on = show ? "1" : "0";
     }
+    const mk = makerRef.current;
+    if (mk && parts["S_plate"]) {
+      // on the plate, and for a moment after: long enough to reach the chip, which is the link
+      if (S.hoverName === "X_maker") S.maker = Math.max(S.maker, now + 0.45);
+      const idle = S.phase === "hub" || S.phase === "printing" || S.phase === "ready" || S.phase === "ejected" || S.phase === "returning";
+      const show = idle && now < S.maker;
+      if (show) {
+        parts["S_plate"].getWorldPosition(tmp.v);
+        tmp.v.y += 0.015;
+        tmp.v.project(cam);
+        mk.style.transform = `translate(${((tmp.v.x + 1) / 2) * size.width}px, ${((1 - tmp.v.y) / 2) * size.height}px)`;
+      }
+      mk.dataset.on = show ? "1" : "0";
+    }
     const sc = screenRef.current;
     if (sc) {
       const c = SCREEN.center;
@@ -682,7 +771,7 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
   // ---- pointer: find the toy under the cursor
   const pick = (o: THREE.Object3D | null) => {
     while (o) {
-      if (o.name === "D_ticket" || o.name === "M_lamp_head" || S.toys.has(o.name)) return o.name;
+      if (o.name === "D_ticket" || o.name === "M_lamp_head" || o.name === "X_maker" || S.toys.has(o.name)) return o.name;
       o = o.parent;
     }
     return "";
@@ -720,6 +809,11 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     const name = pick(e.intersections[0]?.object ?? null);
     if (name === "D_ticket" && (S.phase === "ready" || S.phase === "ejected")) onTicketClick();
+    if (name === "X_maker" && S.phase !== "story" && S.phase !== "docking" && S.phase !== "gate" && S.phase !== "opening") {
+      // the maker's plate: a mouse goes straight to the maker; a finger gets the chip first, and the chip is the link
+      if (S.touch) S.maker = performance.now() / 1000 + 3.5;
+      else window.open(CREATOR.url, "_blank", "noopener,noreferrer");
+    }
     const toy = S.toys.get(name);
     if (toy) {
       toy.v += 4;
@@ -734,7 +828,7 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
     <>
       <ambientLight intensity={1.15} color="#e9e0ff" />
       <directionalLight position={[-meta.sun.dir[0] * 6, -meta.sun.dir[1] * 6, -meta.sun.dir[2] * 6]} intensity={2.4} color="#ffd9b0" />
-      <primitive object={glb} onPointerMove={onMove} onPointerOut={() => setHover("")} onClick={onClick} />
+      <primitive object={glb} onPointerDown={(e: ThreeEvent<PointerEvent>) => void (S.touch = e.pointerType === "touch")} onPointerMove={onMove} onPointerOut={() => setHover("")} onClick={onClick} />
       <mesh position={[bd.center[0], bd.center[1], bd.center[2]]} material={backdrop}>
         <planeGeometry args={[bd.w, bd.h]} />
       </mesh>

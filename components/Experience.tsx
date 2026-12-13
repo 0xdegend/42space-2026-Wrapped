@@ -20,6 +20,7 @@ import { SCRAWL_PATH } from "@/lib/scrawl";
 import { sfx } from "@/lib/sfx";
 import { boot } from "@/lib/boot";
 import { COPY, type Lang } from "@/lib/i18n";
+import { CREATOR } from "@/lib/creator";
 import { LANG_COOKIE, SOUND_COOKIE, savePref } from "@/lib/prefs";
 import meta from "@/public/room/room.json";
 
@@ -57,6 +58,7 @@ export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang;
   const [origin, setOrigin] = useState("");
   const [queued, setQueued] = useState<string | null>(null); // the wallet to print once the ticket is home
   const hotspot = useRef<HTMLButtonElement>(null);
+  const maker = useRef<HTMLAnchorElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const api = useRef<RoomHandle | null>(null);
@@ -279,6 +281,7 @@ export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang;
           onDressed={() => setDressed(true)}
           onReady={() => setReady(true)}
           hotspotRef={hotspot}
+          makerRef={maker}
           screenRef={screen}
           api={api}
         />
@@ -305,6 +308,15 @@ export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang;
           <span className="ring" />
           <span className="tip" data-up={phase === "ejected" ? "1" : "0"}>{phase === "ejected" ? t.hub.again : t.hub.push}</span>
         </button>
+
+        {/* the maker's plate on the terminal answers the pointer with this chip (the same link is in the wallet panel) */}
+        <a ref={maker} className="maker" data-on="0" href={CREATOR.url} target="_blank" rel="noreferrer" tabIndex={-1} aria-hidden>
+          <span>
+            {t.credit.by[0]}
+            <b>{CREATOR.handle}</b>
+            {t.credit.by[1]} ↗
+          </span>
+        </a>
 
         <div className="tools" data-hide={inStory || atGate ? "1" : "0"}>
           {/* the other language, by its own name */}
@@ -375,9 +387,16 @@ export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang;
               {busy ? t.hub.reading : t.hub.print}
             </button>
           </div>
-          <p className="note" data-error={error ? "1" : "0"}>
-            {error || t.hub.note}
-          </p>
+          <div className="foot">
+            <p className="note" data-error={error ? "1" : "0"}>
+              {error || t.hub.note}
+            </p>
+            <a className="by" href={CREATOR.url} target="_blank" rel="noreferrer">
+              {t.credit.by[0]}
+              <b>{CREATOR.handle}</b>
+              {t.credit.by[1]}
+            </a>
+          </div>
         </form>
       </main>
     </LangProvider>

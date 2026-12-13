@@ -127,6 +127,18 @@ const en = {
     moreWins: (n: number, v: string) => `${v} Blitz ${s(n, "win", "wins")}`,
     morePoints: (v: string) => `${v} Points`,
   },
+  // the maker's credit and the tip (lib/creator.ts)
+  credit: {
+    /** the words before and after the maker's handle */
+    by: ["Created by ", ""],
+    tip: "Tip the creator",
+    tipSub: (who: string) => `Enjoyed your Wrapped? A tip goes straight to ${who}, who built it.`,
+    tipNet: "Any EVM network works: BNB Chain, Ethereum, Base and the rest. Send from your own wallet: nothing to connect or sign here.",
+    tipCheck: "Lookalike addresses exist. Check the whole address before you send.",
+    copy: "Copy address",
+    copied: "Address copied",
+    qr: "The address as a QR code",
+  },
   badge: {
     champ: "Daily Blitz Champ",
     second: "Daily Blitz, second",
@@ -248,6 +260,16 @@ const zh: Copy = {
     moreTrades: (_n, v) => `${v} 笔交易`,
     moreWins: (_n, v) => `Blitz ${v} 胜`,
     morePoints: (v) => `${v} 积分`,
+  },
+  credit: {
+    by: ["作者：", ""],
+    tip: "打赏作者",
+    tipSub: (who) => `喜欢你的 Wrapped 吗？打赏会直接转到作者 ${who} 的钱包。`,
+    tipNet: "支持所有 EVM 网络：BNB Chain、以太坊、Base 等。从你自己的钱包转账即可，本页无需连接钱包，也无需签名。",
+    tipCheck: "小心相似地址。转账前请核对完整地址。",
+    copy: "复制地址",
+    copied: "地址已复制",
+    qr: "地址二维码",
   },
   badge: {
     champ: "每日 Blitz 冠军",

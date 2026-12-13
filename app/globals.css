@@ -273,6 +273,7 @@ em {
 .slide[data-on="1"] h3,
 .slide[data-on="1"] dl > div,
 .slide[data-on="1"] .share,
+.slide[data-on="1"] .credit,
 .slide[data-on="1"] .rows > li,
 .slide[data-on="1"] .call .card {
   animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -1056,6 +1057,183 @@ dd {
   font-size: 2.3em;
   color: var(--tone);
 }
+/* the end credit under the numbers: who made this, and the tip (lib/creator.ts) */
+.s-global .credit {
+  --d: 420ms;
+  margin: -0.6cqmin 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2cqmin 2.6cqmin;
+  font-size: 0.74em;
+  color: var(--muted);
+}
+.credit a {
+  color: inherit;
+  text-decoration: none;
+  border-radius: 4px;
+}
+.credit a b {
+  font-weight: 600;
+  color: var(--text);
+}
+.credit a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.credit a:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.pill.tipbtn {
+  height: 2.2em;
+  padding: 0 1.2em;
+  color: var(--gold);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.pill.tipbtn:hover {
+  box-shadow: inset 0 0 0 1.5px var(--gold);
+}
+
+/* The tip panel, over the last screen: the maker's address to send to from one's own wallet, as text, as a copy
+   and as a QR code. Nothing here connects to a wallet. The screen dims under the glass's scan lines; the panel
+   itself sits over them, so no line crosses the QR code. */
+.tipdim,
+.tipjar {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s linear;
+}
+.tipdim {
+  z-index: 7;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+}
+.tipjar {
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  padding: 6cqh 6cqw;
+}
+.tipdim[data-open="1"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tipjar[data-open="1"] {
+  opacity: 1;
+}
+.tipjar[data-open="1"] .sheet {
+  pointer-events: auto;
+}
+.tipjar .sheet {
+  position: relative;
+  display: grid;
+  grid-template: "qr say" auto "qr fine" 1fr "pay pay" auto / auto minmax(0, 1fr);
+  gap: 1.8cqmin 4cqmin;
+  max-width: 100%;
+  padding: 4.4cqmin;
+  border-radius: 4cqmin;
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 2cqmin 6cqmin rgba(0, 0, 0, 0.45);
+  transform: translateY(1.6cqmin) scale(0.98);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tipjar[data-open="1"] .sheet {
+  transform: none;
+}
+.tipjar .qr {
+  grid-area: qr;
+  display: block;
+  width: 31cqmin;
+  height: 31cqmin;
+  border-radius: 2.2cqmin;
+}
+.tipjar .say {
+  grid-area: say;
+  display: grid;
+  gap: 1.7cqmin;
+  min-width: 0;
+  text-align: left;
+}
+.tipjar h3 {
+  padding-right: 7cqmin;
+  font-size: 1.7em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.tipjar .sub {
+  font-size: 0.8em;
+}
+.tipjar .fine {
+  grid-area: fine;
+  margin: 0;
+  max-width: 36em;
+  font-size: 0.62em;
+  line-height: 1.4;
+  color: var(--muted);
+}
+/* the address whole and on one line, as a wallet shows it, with its copy button: a field, like the wallet panel's */
+.tipjar .pay {
+  grid-area: pay;
+  display: flex;
+  align-items: center;
+  gap: 1.6cqmin;
+  margin-top: 1.4cqmin;
+  padding: 1cqmin 1cqmin 1cqmin 2.4cqmin;
+  border-radius: 99em;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.tipjar .addr {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 0.64em;
+  color: var(--text);
+  /* one click takes the whole address; if a narrow screen cannot hold it, it breaks into two even lines */
+  user-select: all;
+  -webkit-user-select: all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.tipjar .pay .pill {
+  flex: none;
+  min-width: 9.6em;
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+.tipjar .x {
+  position: absolute;
+  right: 2.4cqmin;
+  top: 2.4cqmin;
+  width: 6cqmin;
+  height: 6cqmin;
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  display: grid;
+  place-items: center;
+}
+.tipjar .x svg {
+  width: 44%;
+  stroke: var(--text);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  fill: none;
+}
+.tipjar .x:hover {
+  background: color-mix(in srgb, var(--text) 24%, transparent);
+}
+.tipjar .x:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
 
 /* controls on the glass */
 .pill {
@@ -1238,6 +1416,43 @@ dd {
   .tile {
     width: calc(17cqmin * var(--s, 1));
   }
+  .tipjar {
+    padding: 6cqh 3cqw;
+  }
+  .tipjar .sheet {
+    grid-template: "qr" "say" "pay" "fine" / minmax(0, 1fr);
+    justify-items: center;
+    gap: 4.4cqmin;
+    padding: 8cqmin 4cqmin 6cqmin;
+  }
+  .tipjar .qr {
+    width: 46cqmin;
+    height: 46cqmin;
+  }
+  .tipjar .say,
+  .tipjar .fine {
+    justify-items: center;
+    text-align: center;
+  }
+  .tipjar h3 {
+    padding-right: 0;
+  }
+  /* the address on one line across the panel, its button under it */
+  .tipjar .pay {
+    flex-direction: column;
+    align-self: stretch;
+    justify-self: stretch;
+    gap: 3cqmin;
+    margin: 0;
+    padding: 3.4cqmin 1.6cqmin 3cqmin;
+    border-radius: 3.4cqmin;
+  }
+  .tipjar .addr {
+    flex: none;
+    max-width: 100%;
+    font-size: 3.2cqw;
+    text-align: center;
+  }
 }
 
 /* ------------------------------------------------------------ over the room */
@@ -1293,6 +1508,41 @@ dd {
     transform: scale(0.82);
     opacity: 1;
   }
+}
+/* the maker's plate on the terminal's chin: the chip that reads it out, up while the pointer is on the plate
+   (components/Room.tsx places it); it is the link itself, so a finger can follow it */
+.maker {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  color: var(--text);
+  text-decoration: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.maker[data-on="1"],
+.maker:hover {
+  opacity: 1;
+  pointer-events: auto;
+}
+.maker span {
+  position: absolute;
+  left: 0;
+  bottom: 6px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: rgba(18, 9, 23, 0.86);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.maker b {
+  font-weight: 600;
+  color: var(--gold);
 }
 .hotspot .tip[data-up="1"] {
   top: -78px;
@@ -1508,10 +1758,37 @@ dd {
     content: "...";
   }
 }
-.wallet .note {
+.wallet .foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
   margin: 8px 4px 0;
+}
+.wallet .note {
+  margin: 0;
   font-size: 13px;
   color: var(--muted);
+}
+/* the maker's credit (lib/creator.ts) */
+.wallet .by {
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+.wallet .by b {
+  font-weight: 600;
+  color: var(--soft);
+}
+.wallet .by:hover b {
+  color: var(--text);
+}
+.wallet .by:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
 }
 .wallet .note[data-error="1"] {
   color: var(--red);

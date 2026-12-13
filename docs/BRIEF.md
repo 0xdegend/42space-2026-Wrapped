@@ -228,6 +228,34 @@ and golden-hour blooms; the props are the terminal (screen on) and the trophy, r
   0.2 s from memory. The story asks for it as it opens, so it is made before anyone posts the link. In
   production the response's cache headers let the CDN hold it; a shared store would make that survive restarts.
 
+## The maker's credit and the tip
+Added 14 Dec 2026 (Seyi: "created by @0xdegend with the link to my Twitter on the scene and at the back of the
+Wrapped, and a tip the creator feature"). One file holds who and where: `lib/creator.ts`.
+
+- **The maker's plate.** The terminal's chin has had a blank plate since the first bake (`S_plate`, 12 x 2.6 cm).
+  It now reads BUILT BY @0xdegend: the lettering is drawn in the browser on a clear sheet over the baked plate
+  (`makerLettering` in `components/Room.tsx`), so the model and its bake are untouched. From the seat the plate is
+  about 48 px wide on a laptop and 30 px on a phone, so it is a detail, not the reading: pointing at it brings up
+  a chip, "Created by @0xdegend", and a click opens his X profile. A finger gets the chip first (it stays 3.5 s)
+  and the chip is the link.
+- **In the wallet panel**, beside "Nothing to connect or sign": "Created by @0xdegend", a plain link. This is the
+  one a phone visitor reads.
+- **On the last screen** ("Part of something bigger"), under the numbers: the same credit, and "Tip the creator".
+- **The tip** opens a panel over the last screen: the address in full (set in fours so it can be checked against a
+  wallet), Copy address, and a QR code of the bare address. The visitor sends from their own wallet. The page does
+  not connect to a wallet and asks for no signature, which keeps the wallet panel's promise true. The address is a
+  plain account (no contract code on BNB Chain, Ethereum or Base when checked), so any EVM network reaches it.
+  The panel sits over the glass's scan lines so that nothing crosses the code.
+- **The QR code** is a file, `public/art/tip-qr.svg`, made by `scripts/tip_qr.py` from the address in
+  `lib/creator.ts` (no packages; run it again if the address changes). Checked two ways: its modules match the
+  `qrcode` package's for all eight masks, and the code decodes to the address from screenshots of the panel on
+  desktop and phone.
+- **The switch.** `NEXT_PUBLIC_TIP=off` in the environment when the app is built hides the tip button and the panel
+  everywhere; the credit stays. Checked on a production build.
+- **Keyboard.** A link or button on a screen now answers Enter and Space itself (before, Enter anywhere meant
+  NEXT). In the tip panel Tab moves between its two buttons and Esc closes the panel, not the story.
+- Chinese: 作者：@0xdegend, 打赏作者.
+
 ## Data notes
 - Year rank, volume, trades, result: `market-data/leaderboard?from&to&sort_by&user`.
 - Closed positions come 50 a page whatever limit is asked; capped at 120 pages (6,000 positions).
@@ -247,11 +275,15 @@ Added 13 Dec 2026: the gate (`09`), the gate on a phone in Chinese (`10`), the c
 frame by frame (`11`), the twelve screens in Chinese (`12`) and the Chinese share card (`13`). The capture in
 `05` was made before the gate and starts in the booth.
 
+Added 14 Dec 2026: the maker's plate with its chip, the credit in the wallet panel, the last screen and the tip
+panel on desktop and on a phone in both languages (`14`).
+
 Checking without ears or eyes on the page (development only): `window.__wrappedSfx` lists the sounds played,
 in order; `window.__wrappedFilm` is the window film's video element (the loop point is at 12.77 s).
 
 ## Not done yet
-A read of the Chinese by a native speaker. A smaller room file for phones (the 5.9 MB file is what a phone
+A read of the Chinese by a native speaker (now also the credit and the tip panel). The tip's copy button and QR
+code have not been tried in the Binance Wallet browser or scanned with a real phone. A smaller room file for phones (the 5.9 MB file is what a phone
 waits for at the gate: about 8 s on fast 4G). The terminal on the share card still wears the English sticky
 note in the Chinese card. The gate has not been tried on a real phone or in the Binance Wallet browser.
 Phone performance pass (KTX2 textures), 3D props inside the story screens, a first-visit hint, analytics, the

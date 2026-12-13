@@ -9,6 +9,7 @@ import { easeOutExpo } from "@/lib/ease";
 import { SCRAWL_PATH } from "@/lib/scrawl";
 import { sfx } from "@/lib/sfx";
 import { cardFacts, cardName, hasPoints, inProfit, nf, short, shownBadges, type ShownBadge } from "@/lib/card";
+import { CREATOR, TIP } from "@/lib/creator";
 import { useLang } from "./Lang";
 
 const usd = (n: number, d = 2) => `${n < 0 ? "−" : ""}$${nf(Math.abs(n), d)}`;
@@ -59,6 +60,27 @@ function Tile({ src, x, y, s = 1, r = 0, delay = 0 }: { src: string | null; x: n
 
 type Slide = { key: string; tone: "lav" | "hot" | "mint" | "gold"; body: (on: boolean) => ReactNode };
 
+/** Copy without the clipboard API too: some wallet browsers do not have it. */
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {}
+    ta.remove();
+    return ok;
+  }
+}
+
 /** 42's own badge art, best first. A COMBO crest carries its length; a badge won more than once, its count. */
 function Medals({ badges, rest = 0 }: { badges: ShownBadge[]; rest?: number }) {
   return (
@@ -79,6 +101,15 @@ function Medals({ badges, rest = 0 }: { badges: ShownBadge[]; rest?: number }) {
 export default function Story({ data, power, onExit, origin }: { data: Wrapped | null; power: "off" | "boot" | "on"; onExit(): void; origin: string }) {
   const [i, setI] = useState(0);
   const [copied, setCopied] = useState(false);
+  // the tip panel, over the last screen
+  const [tip, setTip] = useState(false);
+  const [tipCopied, setTipCopied] = useState(false);
+  const tipBtn = useRef<HTMLButtonElement>(null);
+  const tipCopy = useRef<HTMLButtonElement>(null);
+  const tipX = useRef<HTMLButtonElement>(null);
+  const tipNow = useRef(tip);
+  tipNow.current = tip;
+  const tipByKey = useRef(false); // opened from the keyboard: the focus goes into the panel
   const { lang, t } = useLang();
   const st = t.story;
   const who = data ? data.name || short(data.address) : "";
@@ -457,11 +488,45 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
             <div><dd><Count to={data.global.passes} run={on} /></dd><dt>{st.gPasses}</dt></div>
             <div><dd><Count to={data.global.points} run={on} /></dd><dt>{st.gPoints}</dt></div>
           </dl>
+          {/* the end credit: who made this, and a way to thank them */}
+          <p className="credit">
+            <a href={CREATOR.url} target="_blank" rel="noreferrer">
+              {t.credit.by[0]}
+              <b>{CREATOR.handle}</b>
+              {t.credit.by[1]}
+            </a>
+            {TIP.on ? (
+              <button
+                ref={tipBtn}
+                className="pill tipbtn"
+                onClick={(e) => {
+                  sfx.next();
+                  tipByKey.current = e.detail === 0;
+                  setTip(true);
+                }}
+              >
+                {t.credit.tip}
+              </button>
+            ) : null}
+          </p>
         </div>
       ),
     });
     return s;
   }, [data, who, origin, copied, lang, t, st]);
+
+  const closeTip = useCallback(() => {
+    if (!tipNow.current) return;
+    sfx.back();
+    setTip(false);
+    tipBtn.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    if (!tip) setTipCopied(false);
+    else if (tipByKey.current) tipCopy.current?.focus({ preventScroll: true });
+  }, [tip]);
+  // the panel belongs to the last screen: it goes when the screen does
+  useEffect(() => setTip(false), [i, power]);
 
   useEffect(() => {
     if (power === "off") setI(0);
@@ -489,6 +554,17 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
   useEffect(() => {
     if (power !== "on") return;
     const onKey = (e: KeyboardEvent) => {
+      if (tipNow.current) {
+        if (e.key === "Escape") closeTip();
+        else if (e.key === "Tab") {
+          // the focus stays in the panel, between its two buttons
+          e.preventDefault();
+          (document.activeElement === tipCopy.current ? tipX.current : tipCopy.current)?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      // a link or button on a screen answers Enter and Space itself
+      if ((e.key === "Enter" || e.key === " ") && (e.target as HTMLElement | null)?.closest?.(".slide a, .slide button")) return;
       if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         next();
@@ -497,7 +573,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [power, next, back, onExit]);
+  }, [power, next, back, onExit, closeTip]);
 
   // swipe on phones
   const touch = useRef<number | null>(null);
@@ -518,6 +594,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
         if (touch.current === null) return;
         const dx = e.changedTouches[0].clientX - touch.current;
         touch.current = null;
+        if (tip) return;
         if (dx < -48) next();
         else if (dx > 48) back();
       }}
@@ -545,7 +622,47 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
           {i === 0 ? st.start : i >= last ? st.exit : st.next}
         </button>
       </div>
+      {TIP.on ? <div className="tipdim" data-open={tip ? "1" : "0"} onClick={closeTip} aria-hidden /> : null}
       <div className="scan" aria-hidden />
+      {/* the tip panel sits over the glass's scan lines, so nothing crosses its QR code */}
+      {TIP.on ? (
+        <div className="tipjar" data-open={tip ? "1" : "0"} aria-hidden={!tip}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="tip-title">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="qr" src="/art/tip-qr.svg" alt={t.credit.qr} draggable={false} />
+            <div className="say">
+              <h3 id="tip-title">{t.credit.tip}</h3>
+              <p className="sub">{t.credit.tipSub(CREATOR.handle)}</p>
+            </div>
+            {/* the address whole, as a wallet shows it, with its copy button */}
+            <div className="pay">
+              <code className="addr">{TIP.address}</code>
+              <button
+                ref={tipCopy}
+                className="pill gold"
+                tabIndex={tip ? 0 : -1}
+                onClick={() => {
+                  copyText(TIP.address).then((ok) => {
+                    // a browser that will not copy: the address in a box the visitor can copy from
+                    if (!ok) return void window.prompt(t.credit.copy, TIP.address);
+                    sfx.key();
+                    setTipCopied(true);
+                    setTimeout(() => setTipCopied(false), 2000);
+                  });
+                }}
+              >
+                {tipCopied ? t.credit.copied : t.credit.copy}
+              </button>
+            </div>
+            <p className="fine">
+              {t.credit.tipCheck} {t.credit.tipNet}
+            </p>
+            <button ref={tipX} className="x" aria-label={st.close} tabIndex={tip ? 0 : -1} onClick={closeTip}>
+              <svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
