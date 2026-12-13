@@ -3,6 +3,7 @@
 #
 #   blender -b --factory-startup --python room.py -- still <out.png> [hub|dock|wide] [samples] [width]
 #   blender -b --factory-startup --python room.py -- bake <outdir> [samples]
+#   blender -b --factory-startup --python room.py -- coins <outdir> [samples] [size]   (the gate's coins)
 #
 # Design rules (keep them when adding objects):
 #   - Lens 50 mm on a 36 mm sensor, camera at screen height: a product shot, no wide-angle stretch.
@@ -1319,6 +1320,68 @@ if MODE == "cutout":
     scene.render.filepath = out
     bpy.ops.render.render(write_still=True)
     print("CUTOUT_OK", out, which, n, "objects")
+
+
+# ---------------------------------------------------------------- the gate's coins
+# `-- coins <outdir> [samples] [size]`: the three coins that roll along the lanes of the gate (the screen the site
+# opens on, before the room has loaded; components/Gate.tsx). Each stands on its edge, seen face-on from a little
+# above, on a clear background, lit by the room's sun and sky with the window frame taken away. The face is left
+# blank: a coin is a solid of revolution, so as it rolls this picture does not change, and the page turns only the
+# token's mark on top of it. A second render with the face painted black keeps what the lacquer reflects, to lay
+# back over the mark. scripts/gate_art.py turns these into public/art/gate.
+if MODE == "coins":
+    from bpy_extras.object_utils import world_to_camera_view
+
+    outdir = argv[1]
+    samples = int(argv[2]) if len(argv) > 2 else 128
+    size = int(argv[3]) if len(argv) > 3 else 768
+    os.makedirs(outdir, exist_ok=True)
+    for o in scene.objects:
+        if o.type in ("MESH", "CURVE"):
+            o.visible_camera = False
+        if o.name.startswith("X_gobo"):
+            o.hide_render = True
+    P = Vector((0.0, -1.0, 0.6))  # clear air in front of the desk, in full sun
+    R_RIM, R_FACE, T_RIM, T_FACE = 0.072, 0.058, 0.036, 0.046  # chunkier than the rack's coins: these are seen alone
+    m_rim = mat("gate_rim", PAL["btc"], rough=0.3, coat=0.7)
+    m_face = mat("gate_face", PAL["btc"], rough=0.36, coat=0.5)
+    cyl("G_rim", R_RIM, T_RIM, tuple(P), rot=(math.pi / 2, 0, 0), bevel=0.008, seg=5, m=m_rim, verts=96)
+    cyl("G_face", R_FACE, T_FACE, tuple(P), rot=(math.pi / 2, 0, 0), bevel=0.0035, seg=3, m=m_face, verts=96)
+    pitch = math.radians(16)
+    eye = P + 4.0 * Vector((0, -math.cos(pitch), math.sin(pitch)))
+    c = bpy.data.cameras.new("coins")
+    c.sensor_width = 36
+    c.lens = 18 / ((R_RIM / 0.84) / 4.0)  # the coin fills 84% of the frame
+    c.clip_start, c.clip_end = 0.05, 60
+    co = bpy.data.objects.new("coins", c)
+    col.objects.link(co)
+    co.location = eye
+    co.rotation_mode = "QUATERNION"
+    co.rotation_quaternion = (P - eye).normalized().to_track_quat("-Z", "Y")
+    setup_render(samples, size, size)
+    scene.render.film_transparent = True
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.camera = co
+    bpy.context.view_layer.update()
+
+    def px(v):
+        q = world_to_camera_view(scene, co, Vector(v))
+        return [q.x * size, (1 - q.y) * size]
+
+    front = P + Vector((0, -T_FACE / 2, 0))
+    cx, cy = px(front)
+    geo = dict(size=size, cx=cx, cy=cy, rx=px(front + Vector((R_FACE, 0, 0)))[0] - cx, ry=cy - px(front + Vector((0, 0, R_FACE)))[1],
+               rim=px(P + Vector((R_RIM, 0, 0)))[0] - px(P)[0], foot=px(P + Vector((0, 0, -R_RIM)))[1], pitch=round(math.degrees(pitch), 2))
+    json.dump(geo, open(os.path.join(outdir, "coins.json"), "w"), indent=1)
+    for name in ("btc", "eth", "sol"):
+        for m in (m_rim, m_face):
+            m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = rgb(PAL[name])
+        scene.render.filepath = os.path.join(outdir, f"coin-{name}.png")
+        bpy.ops.render.render(write_still=True)
+        m_face.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0, 0, 0, 1)
+        scene.render.filepath = os.path.join(outdir, f"spec-{name}.png")
+        bpy.ops.render.render(write_still=True)
+    print("COINS_OK", outdir, geo)
 
 
 # ---------------------------------------------------------------- bake + export

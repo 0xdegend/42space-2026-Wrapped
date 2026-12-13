@@ -3,7 +3,8 @@
 A year-in-review for 42 traders. Paste a wallet, a ticket prints while the year is read from 42's public data,
 push the ticket into the terminal, the camera goes into the screen and the story plays. Modelled on the
 structure of Abstract Wrapped (a cosy 3D room, one trigger, a move into a screen, a story, back out to a
-playful room), set in 42's own world.
+playful room), set in 42's own world. It opens on a gate (a preloader drawn on the terminal's own screen)
+where the visitor picks a language, English or Chinese, and sound on or off, while the room loads behind it.
 
 ## The room: "Box 42"
 A private booth in 42's grandstand at golden hour. Built and lit in Blender (`blender/room.py`), baked, and
@@ -47,6 +48,73 @@ shown unlit in the browser, so the page displays the Cycles render live.
   (the source is one shot whose camera drifts and whose last frame is nowhere near its first): the drift is
   measured and removed, and the last two seconds morph into the first two, so nothing jumps and the crowd in
   the foreground does not double. Run it again if 42 sends a new film.
+
+## The gate: what the site opens on
+The first thing on screen is the terminal's screen itself, filling the view, in the dark. It is page markup
+and CSS only (`components/Gate.tsx`, the `.gate` and `.lane` rules in `app/globals.css`), sent in the page's
+HTML, so it paints before the room, its code or its 3D files have arrived. The room loads and draws behind it.
+
+- **What is on it:** the title and a starting grid of three lanes, each with one of the booth's coins.
+  - BTC rolls between **English** and **中文**. It starts on the visitor's language (a link's `?lang=`, then
+    their last choice, then the browser's language).
+  - ETH rolls between **sound on** and **off**. On a first visit it waits in the middle with a question mark:
+    sound is asked for, never assumed, and nothing plays before the answer.
+  - SOL rolls along the third lane as the booth loads, counted to 42 (not to 100). Loaded, it waits by the
+    slot and the caption blinks "Insert coin to start"; a tap, or Enter or Space on it, sends it in. A tap
+    before the booth is ready is kept: it goes in the moment the booth is.
+- **Then:** the screen switches off like a tube (folds to a line, then a point), the dark lifts, and the camera
+  pulls back out of the screen into the booth: the first look at the room is the reverse of the move into the
+  story. The coins on the rack hop and the mascot waves. About 1.6 s from the tap to the booth.
+- **The coins are the room's own**, rendered in Blender under the room's sun and sky:
+  `LOOK=std blender -b --factory-startup --python blender/room.py -- coins blender/out/gate 96 640`, then
+  `uv run --python 3.12 --no-project --with pillow python -I scripts/gate_art.py` writes `public/art/gate/`
+  (three pictures of 12 kB and `coins.json`, where the face is in the picture). A coin is a solid of
+  revolution, so as it rolls its picture does not change: the body is one still, and only the token's mark
+  (the same official SVGs as the rack's coins) turns on its face, under a highlight that stays put.
+- **Rolling without slipping:** the turn is the distance divided by the radius. The coin's size is chosen so a
+  lane's length is whole turns (two on a wide screen, one on a phone) and the mark is upright at both ends;
+  the numbers are beside `.lane` in `globals.css`. Work them out again if the coin's size changes.
+- **Why pictures and not live 3D:** the gate has to be there before three.js is, and it has to stay smooth
+  while the room's files are unpacked on the same thread. Everything that moves on it is a transform or an
+  opacity, which the browser animates off that thread.
+- **Load order** (`lib/boot.ts`): the room's two big files are fetched once, at low priority, as soon as the
+  page's script runs, counted byte by byte for the third lane, and handed to the room's loaders as blob
+  URLs. The room's code is asked for at the same moment. The gate's three sounds load first; the other
+  thirty-three wait for the room's files. The lane reaches 42 when the room has drawn its first frames with
+  the mascot in, so the pull-back never shows a half-built room.
+- **Measured on a production build** (13 Dec 2026, headless Chrome, cold cache):
+
+  | | first paint | gate answers a tap | booth ready |
+  |---|---|---|---|
+  | desktop, local | 0.13 s | 0.09 s | 1.1 s |
+  | phone, fast 4G (9 Mbps), CPU 4x slower | 0.47 s | 0.75 s | 7.9 s |
+  | phone, slow 4G (1.6 Mbps), CPU 4x slower | 0.81 s | 2.9 s | about 35 s (worked out from the file sizes: that run was stopped at 30 s) |
+
+  The booth's time is its 5.9 MB room file; the gate does not change that, it fills it. `performance` marks
+  `wrapped:gate` and `wrapped:ready` are left in for measuring again.
+- The choices are kept in cookies (`wrapped-lang`, `wrapped-sound`; `lib/prefs.ts`), not in the browser's
+  storage, so the server draws the gate the way the visitor left it. In the booth the two buttons at the top
+  right change them at any time.
+
+## Languages: English and Chinese
+Every word the app shows is in `lib/i18n.ts`, once in English and once in Chinese: the gate, the booth's form,
+the ticket, the twelve screens, the share card, the post for X and the link preview. What 42 sends (market
+titles, outcomes, names) is shown as sent.
+
+- **The Chinese follows 42's own Chinese site** (points.42.space): 积分 for Points, 通行证 for the Agentic Pass,
+  门票 for the ticket, 铸造 for minting, a space between Chinese and Latin letters or digits, full-width
+  punctuation, no dashes. Product names stay as they are (42, Blitz, COMBO, WRAPPED).
+- **Type:** Chinese display type is Smiley Sans (得意黑, SIL Open Font License), a narrow oblique that sits with
+  Barlow Condensed Italic. It is cut down to the characters `lib/i18n.ts` uses (29 kB) by
+  `uv run --python 3.12 --no-project --with fonttools --with brotli python -I scripts/zh_font.py`:
+  **run it again after changing any Chinese copy.** It is `"Wrapped SC"` in `globals.css`, limited to Chinese
+  characters, so an English visitor never downloads it. Running text uses the system's Chinese face.
+- **The link carries the language:** a link shared from the Chinese site ends in `&lang=zh`, so its preview
+  card (`/card/0x…?lang=zh`) and its title are Chinese and it opens on Chinese.
+- **The sticky note** has a Chinese version, `public/art/note-zh.png` ("42space 年度回顾 来啦！", in Ma Shan
+  Zheng, SIL Open Font License): `blender/tools/note.py --zh "一行|二行|三行"`.
+- A Chinese name from 42 that is not in the cut-down face: the page falls back to the system's face, the card
+  route to Noto Sans SC, fetched from Google Fonts by the image renderer.
 
 ## Pipeline
 1. `LOOK=std blender -b --factory-startup --python blender/room.py -- still out.png hub 48 1280` review still
@@ -96,13 +164,15 @@ Naming in the model: `S_` static, `M_` mover root, `K_` keyboard key, `D_` dynam
 ## The app
 Next 16, React 19, three + react-three-fiber. `npm run dev` serves it on port 3400.
 
-- `components/Experience.tsx`: the flow (hub, printing, ready, inserting, docking, story, undocking, ejected,
-  returning). A ticket that is out (printed, or back in the slot after the story) goes home to the printer on
+- `components/Experience.tsx`: the flow (gate, opening, hub, printing, ready, inserting, docking, story,
+  undocking, ejected, returning). A ticket that is out (printed, or back in the slot after the story) goes home to the printer on
   Esc, on the "Put ticket back" button (the only way on a touch screen), when the wallet field is emptied, and
   before another wallet prints, so every wallet gets the whole print-and-slot sequence. Inside the story, Esc
   leaves the story first.
 - `components/Room.tsx`: the baked scene, camera rig, ticket, toys, mascot, DOM anchors.
 - `components/Story.tsx`: the screens on the glass. `app/globals.css` holds all styling.
+- `components/Gate.tsx`: the gate (above). `components/Lang.tsx`: the visitor's language, for everything under
+  the stage. `lib/i18n.ts`: the words. `lib/boot.ts`: the room's downloads. `lib/prefs.ts`: the two cookies.
 - `lib/card.ts`: what the share card says about a wallet (three facts, the badges, the top markets, one short
   line of the rest). The summary screen and the image X shows both read it, so they always agree.
 - `app/card/[address]/route.tsx`: that image, 1200 x 630 (`/card/0x…`; anything else, `/card/default` included,
@@ -121,9 +191,10 @@ Next 16, React 19, three + react-three-fiber. `npm run dev` serves it on port 34
   `lib/sfx.ts` moves them all. The music is 42's own soundtrack, "Intelligence Unleashed"
   (`public/audio/42-intelligence-unleashed.mp3`, 2:40, taken from
   `www.42.space/sound/mining/42-intelligence-unleashed-a.mp3`, the loop their site plays on its mining pages).
-  It streams through an audio element at the level 42 uses (0.22), starts on the first click or key press,
-  loops, goes quiet when the tab is hidden, and the sound switch mutes it with the effects (the choice is
-  remembered in the browser).
+  It streams through an audio element at the level 42 uses (0.22), loops, goes quiet when the tab is hidden,
+  and the sound switch mutes it with the effects. Nothing sounds until the visitor has chosen sound at the
+  gate; the choice is remembered (a cookie), and on a later visit the music starts on the first click or key
+  press, since a browser will not play before one.
 
 ## The share card
 Modelled on Abstract Wrapped's card: the name over the title, three facts on the left with the wallet's badges,
@@ -159,11 +230,17 @@ and golden-hour blooms; the props are the terminal (screen on) and the trophy, r
 capture of the whole flow (`05-flow.mp4`, no sound: the pointer passes over the cap, the block, the note and
 the tumbler, a ticket prints and plays, and Esc sends it back to the printer), and the share card for a wallet
 (`07`) and for the bare site (`08`). All taken from the running app with wallet 0x2946 on 12 Dec 2026.
+Added 13 Dec 2026: the gate (`09`), the gate on a phone in Chinese (`10`), the coin going in and the pull-back
+frame by frame (`11`), the twelve screens in Chinese (`12`) and the Chinese share card (`13`). The capture in
+`05` was made before the gate and starts in the booth.
 
 Checking without ears or eyes on the page (development only): `window.__wrappedSfx` lists the sounds played,
 in order; `window.__wrappedFilm` is the window film's video element (the loop point is at 12.77 s).
 
 ## Not done yet
+A read of the Chinese by a native speaker. A smaller room file for phones (the 5.9 MB file is what a phone
+waits for at the gate: about 8 s on fast 4G). The terminal on the share card still wears the English sticky
+note in the Chinese card. The gate has not been tried on a real phone or in the Binance Wallet browser.
 Phone performance pass (KTX2 textures), 3D props inside the story screens, a first-visit hint, analytics, the
 Vercel project, and a wider set for 21:9 monitors (past about 2.1:1 the frame runs off the left end of the
 window backdrop). The share card has not been seen in a real X post yet: that needs a public address (check it

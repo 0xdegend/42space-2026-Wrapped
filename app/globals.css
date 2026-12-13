@@ -12,9 +12,26 @@
   --gold: #ffe1a1;
   --text: #f9f9f9;
   --muted: #b3a9bf;
-  --cond: var(--font-cond), "Arial Narrow", sans-serif;
-  --body: var(--font-barlow), system-ui, sans-serif;
-  --mono: var(--font-mono), ui-monospace, monospace;
+  /* Chinese falls through the Latin faces: display type to "Wrapped SC" (below), running text to the system's
+     Chinese face */
+  --font-zh: "Wrapped SC";
+  --cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC";
+  --cond: var(--font-cond), var(--font-zh), var(--cjk), "Arial Narrow", sans-serif;
+  --body: var(--font-barlow), var(--cjk), system-ui, sans-serif;
+  --mono: var(--font-mono), var(--cjk), ui-monospace, monospace;
+}
+
+/* The Chinese display face: Smiley Sans (得意黑, SIL Open Font License), cut down by scripts/zh_font.py to the
+   characters lib/i18n.ts uses. It is a narrow oblique, the partner of Barlow Condensed Italic. Declared italic
+   and for every weight, so the browser neither leans it a second time nor fattens it; limited to Chinese, so
+   Latin letters and digits never come from it and an English page never downloads it. */
+@font-face {
+  font-family: "Wrapped SC";
+  src: url(/fonts/WrappedSC-Oblique.woff2) format("woff2");
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+2E80-2FFF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+FF00-FFEF;
 }
 
 * {
@@ -52,13 +69,19 @@ em {
 }
 
 /* ------------------------------------------------------------ the terminal's glass */
+/* The room moves it every frame (--sx, --sy, --sw, --sh: the screen's corners as the camera sees them). Until the
+   room is running, the gate needs it where the docked camera will find the screen: centred, 80% of the height or
+   66% of the width, whichever is smaller (dockPose in components/Room.tsx; --scr is the screen's width / height). */
 .glass {
+  --gw: min(66vw, calc(80vh * var(--scr, 1.3)));
+  --w: var(--sw, var(--gw));
+  --h: var(--sh, calc(var(--gw) / var(--scr, 1.3)));
   position: fixed;
-  left: var(--sx, 0);
-  top: var(--sy, 0);
-  width: var(--sw, 0);
-  height: var(--sh, 0);
-  border-radius: calc(var(--sw, 0px) * 0.085) / calc(var(--sh, 0px) * 0.11);
+  left: var(--sx, calc(50vw - var(--w) / 2));
+  top: var(--sy, calc(50vh - var(--h) / 2));
+  width: var(--w);
+  height: var(--h);
+  border-radius: calc(var(--w) * 0.085) / calc(var(--h) * 0.11);
   overflow: hidden;
   container-type: size;
   opacity: 0;
@@ -71,6 +94,51 @@ em {
 .glass[data-power="on"] {
   opacity: 1;
   pointer-events: auto;
+}
+/* at the gate the screen is the only light there is */
+.glass[data-gate="1"] {
+  transition:
+    opacity 0.16s linear 0.3s,
+    box-shadow 0.3s;
+}
+.glass[data-gate="1"][data-power="on"] {
+  box-shadow:
+    0 0 0 2px rgba(182, 119, 255, 0.22),
+    0 0 14vmin rgba(182, 119, 255, 0.2);
+}
+/* the coin is in: the tube switches off, the picture folding to a line and then to a point, before the glass goes.
+   Transforms and opacity only (a filter over a phone's whole screen dropped frames). */
+.glass[data-gate="1"][data-power="off"] .gate {
+  animation: crt-off 0.3s cubic-bezier(0.4, 0, 0.9, 0.5) forwards;
+}
+.glass[data-gate="1"][data-power="off"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  background: #f3eaff;
+  animation: crt-off-light 0.3s cubic-bezier(0.4, 0, 0.9, 0.5) forwards;
+}
+@keyframes crt-off {
+  55% {
+    transform: scaleY(0.008);
+  }
+  100% {
+    transform: scale(0, 0.008);
+  }
+}
+@keyframes crt-off-light {
+  0% {
+    opacity: 0;
+  }
+  55% {
+    opacity: 0.85;
+    transform: scaleY(0.008);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(0, 0.008);
+  }
 }
 .glass[data-power="boot"]::after {
   content: "";
@@ -109,13 +177,20 @@ em {
       height 0.45s cubic-bezier(0.3, 0.8, 0.2, 1),
       border-radius 0.45s;
   }
+  /* (the gate's screen stays whole while it switches off; it goes back to the monitor unseen) */
   .glass[data-power="boot"],
-  .glass[data-power="on"] {
+  .glass[data-power="on"],
+  .glass[data-gate="1"] {
     left: 8px;
     top: max(8px, env(safe-area-inset-top));
     width: calc(100vw - 16px);
     height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     border-radius: 30px;
+  }
+  .glass[data-gate="1"] {
+    transition:
+      opacity 0.16s linear 0.3s,
+      box-shadow 0.3s;
   }
 }
 
@@ -241,6 +316,8 @@ em {
   color: var(--muted);
   max-width: 34em;
   line-height: 1.35;
+  /* no last line of one word, or of one Chinese character */
+  text-wrap: balance;
 }
 .big {
   margin: 0;
@@ -313,8 +390,7 @@ h2 em {
   filter: drop-shadow(0 0 1.2cqmin var(--hot)) drop-shadow(0 0 4cqmin color-mix(in srgb, var(--hot) 60%, transparent));
 }
 .scrawl path,
-.brand path,
-.loader path {
+.brand path {
   fill: none;
   stroke: #fbe9ff;
   stroke-width: 3.1;
@@ -1449,81 +1525,537 @@ dd {
   }
 }
 
-.sound {
+.tools {
   position: fixed;
   right: max(18px, env(safe-area-inset-right));
   top: max(16px, env(safe-area-inset-top));
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: rgba(18, 9, 23, 0.84);
-  backdrop-filter: blur(10px);
-  box-shadow: inset 0 0 0 1px var(--line);
-  display: grid;
-  place-items: center;
+  display: flex;
+  gap: 8px;
   z-index: 3;
   transition:
     opacity 0.3s,
     transform 0.3s;
 }
-.sound[data-hide="1"] {
+.tools[data-hide="1"] {
   opacity: 0;
   pointer-events: none;
   transform: translateY(-8px);
 }
-.sound svg {
+.tool {
+  min-width: 46px;
+  height: 46px;
+  border-radius: 99px;
+  background: rgba(18, 9, 23, 0.84);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px var(--line);
+  display: grid;
+  place-items: center;
+}
+.tool.lang {
+  padding: 0 15px;
+  font-family: var(--cond);
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+.tool svg {
   width: 22px;
   fill: var(--text);
 }
-.sound .w {
+.tool .w {
   fill: none;
   stroke: var(--text);
   stroke-width: 1.8;
   stroke-linecap: round;
 }
-.sound:focus-visible {
+.tool:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 3px;
 }
 
-.loader {
+/* ------------------------------------------------------------ the gate (components/Gate.tsx) */
+/* The dark the gate's screen glows in. It lies over the room, which loads and draws behind it, until the coin
+   goes in; then it lifts as the camera pulls back. */
+.night {
   position: fixed;
   inset: 0;
-  z-index: 20;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 18px;
+  z-index: 4;
   background: radial-gradient(120% 90% at 50% 0%, var(--bg2), var(--bg) 62%);
-  transition: opacity 0.6s 0.15s;
+  transition: opacity 0.9s ease 0.1s;
 }
-.loader[data-done="1"] {
+.night[data-open="1"] {
   opacity: 0;
   pointer-events: none;
 }
-.loader svg {
-  width: min(280px, 60vw);
-  overflow: visible;
-  filter: drop-shadow(0 0 10px var(--hot)) drop-shadow(0 0 30px color-mix(in srgb, var(--hot) 60%, transparent));
+
+.gate {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  padding: 6cqh 9cqw 3.6cqh;
 }
-.loader path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: draw 1.5s cubic-bezier(0.5, 0, 0.2, 1) infinite alternate;
+.g-title {
+  display: flex;
+  align-items: center;
+  gap: 2.6cqmin;
 }
-.loader p {
+.g-title .scrawl {
+  width: 25cqmin;
+}
+.g-title h1 {
+  font-size: min(2.5em, 9.5cqw);
+  white-space: nowrap;
+}
+.gate .g-title,
+.gate .lane {
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.gate .lane:nth-child(1) {
+  animation-delay: 0.12s;
+}
+.gate .lane:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.gate .lane:nth-child(3) {
+  animation-delay: 0.28s;
+}
+
+.lanes {
+  width: 100%;
+  align-self: center;
+  display: grid;
+  gap: 2.2cqh;
+}
+/* One lane. Lengths inside it are shares of its width (cqw), so the geometry holds at any size:
+   --cw      the side of the coin's picture, in hundredths of the lane; the coin itself is 84% of that
+   --travel  how far the coin rolls from one end to the other (the lane, less the coin, less 0.8 at each end)
+   --roll    how far it turns on the way: travel / radius, so it rolls without slipping. --cw is chosen to make
+             that whole turns, so the token's mark is upright at both ends:
+             16.08 -> travel 84.89, radius 6.754, 12.57 rad = two turns
+   --x       where the coin is, 0 to 1; --x0 where its mark is upright */
+.lane {
+  container-type: inline-size;
+  --cw: 16.08;
+  --roll: 720deg;
+  --c: calc(var(--cw) * 1cqw);
+  --inset: 0.8cqw;
+  --travel: calc((98.4 - var(--cw) * 0.84) * 1cqw);
+  --x: 0;
+  --x0: 0;
+}
+.lane[data-at="1"] {
+  --x: 1;
+}
+.lane[data-at="mid"] {
+  --x: 0.5;
+}
+.lane-cap {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
   margin: 0;
+  padding: 0 1.4cqw;
   font-family: var(--cond);
   font-weight: 600;
-  letter-spacing: 0.18em;
+  font-size: 0.6em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--soft);
-  font-size: 15px;
+}
+.lane-cap .n {
+  font-family: var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.lane .track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: calc(var(--c) * 0.5);
+  /* the coin stands taller than its lane */
+  margin: calc(var(--c) * 0.25) 0 calc(var(--c) * 0.24);
+  border-radius: 99em;
+  background: linear-gradient(#140a1b, #22162c);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 0.5cqw 1.2cqw rgba(0, 0, 0, 0.55);
+}
+.lane .opt {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  display: flex;
+  align-items: center;
+  border-radius: 99em;
+  font-family: var(--cond);
+  font-weight: 800;
+  font-style: italic;
+  font-size: 1.02em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--muted) 72%, transparent);
+  transition:
+    color 0.25s,
+    text-shadow 0.25s;
+}
+.lane .opt.l {
+  left: 0;
+  padding-left: calc(var(--c) * 0.84 + var(--inset) + 1.8cqw);
+}
+.lane .opt.r {
+  right: 0;
+  justify-content: flex-end;
+  padding-right: calc(var(--c) * 0.84 + var(--inset) + 1.8cqw);
+}
+.lane .opt:hover {
+  color: var(--text);
+}
+.lane .opt[aria-checked="true"] {
+  color: var(--text);
+  text-shadow: 0 0 0.7em color-mix(in srgb, var(--tone) 80%, transparent);
+}
+.lane .opt:focus-visible,
+.lane button.track:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+/* sound has not been chosen yet: both ends ask */
+.lane[data-at="mid"] .opt {
+  animation: ask 1.6s ease-in-out infinite alternate;
+}
+@keyframes ask {
+  to {
+    color: var(--text);
+  }
+}
+.lane[data-nudge="1"] .track {
+  animation: nudge 0.45s cubic-bezier(0.3, 0, 0.3, 1) 2;
+  box-shadow:
+    inset 0 0 0 1.5px var(--gold),
+    inset 0 0.5cqw 1.2cqw rgba(0, 0, 0, 0.55);
+}
+@keyframes nudge {
+  25% {
+    transform: translateX(-1.1%);
+  }
+  75% {
+    transform: translateX(1.1%);
+  }
+}
+
+/* The coin: a still picture of its body (it does not change as it rolls) and the token's mark turning on its
+   face. The move and the turn share one clock and one curve. */
+.coin3 {
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--inset) - var(--c) * 0.08);
+  top: 50%;
+  width: var(--c);
+  height: var(--c);
+  margin-top: calc(var(--c) * -0.5);
+  transform: translateX(calc(var(--x) * var(--travel)));
+  transition: transform var(--dur, 0.62s) var(--ease, cubic-bezier(0.34, 1.28, 0.5, 1));
+  pointer-events: none;
+  will-change: transform;
+}
+.coin3 .hop {
+  position: absolute;
+  inset: 0;
+  animation: coin-idle 3.4s ease-in-out infinite;
+}
+.lane:nth-child(2) .hop {
+  animation-delay: -1.1s;
+}
+.lane:nth-child(3) .hop {
+  animation-delay: -2.2s;
+}
+@keyframes coin-idle {
+  50% {
+    transform: translateY(-2.4%);
+  }
+}
+.lane[data-at="mid"] .hop {
+  animation: coin-ask 1s cubic-bezier(0.3, 0, 0.3, 1) infinite;
+}
+@keyframes coin-ask {
+  40% {
+    transform: translateY(-9%);
+  }
+}
+/* until the coin's picture arrives: a flat disc in its colour, where the coin will be */
+.coin3 .hop::before {
+  content: "";
+  position: absolute;
+  inset: 11% 10% 9%;
+  border-radius: 50%;
+  background: var(--coin, #8b93f5);
+}
+.coin3[data-coin="btc"] {
+  --coin: #f7931a;
+}
+.coin3[data-coin="sol"] {
+  --coin: #2b2140;
+}
+.coin3 .body {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.coin3 .face {
+  position: absolute;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.coin3 .mark {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+  translate: 0 -50%;
+  /* seen from a little above, the round face is --k as tall as it is wide */
+  transform: scaleY(var(--k)) rotate(calc((var(--x) - var(--x0)) * var(--roll)));
+  transition:
+    transform var(--dur, 0.62s) var(--ease, cubic-bezier(0.34, 1.28, 0.5, 1)),
+    opacity 0.3s;
+}
+/* sound not chosen yet: the coin waits in the middle of its lane with a question on its face */
+.lane[data-at="mid"] .mark {
+  opacity: 0;
+}
+.coin3 .face::before {
+  content: "?";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--cond);
+  font-weight: 800;
+  font-style: italic;
+  font-size: calc(var(--c) * 0.46);
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 0.06em 0 rgba(40, 20, 110, 0.45);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.lane[data-at="mid"] .coin3 .face::before {
+  opacity: 1;
+}
+/* a pointer over a lane: its coin hops */
+@media (hover: hover) {
+  .lane .track:hover .hop {
+    animation: coin-ask 0.5s cubic-bezier(0.3, 0, 0.3, 1);
+  }
+}
+/* the room's key light on the lacquer: it stays where the light is while the mark turns under it */
+.coin3 .face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(95% 80% at 27% 12%, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0) 58%),
+    radial-gradient(90% 70% at 80% 98%, rgba(40, 10, 60, 0.3), rgba(40, 10, 60, 0) 60%);
+}
+.coin3 .shade {
+  position: absolute;
+  left: 13%;
+  right: 13%;
+  top: 84%;
+  height: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0));
+}
+
+/* the third lane: the booth loading, counted to 42, and the slot the coin goes into */
+.lane.load {
+  --dur: 0.5s;
+  --ease: cubic-bezier(0.2, 0.6, 0.3, 1);
+  /* loaded, the coin waits here, upright, a little short of the slot (Gate.tsx) */
+  --x0: 0.8;
+}
+.lane.load .track {
+  cursor: pointer;
+  /* 42 marks along the lane */
+  background:
+    repeating-linear-gradient(90deg, rgba(182, 119, 255, 0.3) 0 1px, transparent 1px calc(100% / 42)) 50% 100% / 92% 26% no-repeat,
+    linear-gradient(#140a1b, #22162c);
+}
+.lane.load .run {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+.lane.load .run::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  /* the trail ends under the coin's centre */
+  transform: scaleX(calc((0.8 + var(--cw) * 0.42 + var(--x) * (98.4 - var(--cw) * 0.84)) / 100));
+  transition: transform var(--dur) var(--ease);
+  background: linear-gradient(90deg, rgba(234, 51, 255, 0), rgba(234, 51, 255, 0.34));
+}
+.lane.load .slot {
+  position: absolute;
+  z-index: 2;
+  right: calc(var(--c) * -0.02);
+  top: 50%;
+  width: calc(var(--c) * 0.56);
+  height: calc(var(--c) * 0.98);
+  margin-top: calc(var(--c) * -0.49);
+  border-radius: calc(var(--c) * 0.15);
+  background: linear-gradient(160deg, #3d2a4b, #1a0f22 72%);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 0.6cqw 1.6cqw rgba(0, 0, 0, 0.5);
+}
+.lane.load .slot::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 15%;
+  bottom: 15%;
+  width: 17%;
+  translate: -50% 0;
+  border-radius: 99em;
+  background: #0b0610;
+  box-shadow: inset 0 0 0 1px rgba(255, 225, 161, 0.3);
+}
+.gate[data-ready="1"] .slot::before {
+  animation: slot-glow 0.9s ease-in-out infinite alternate;
+}
+@keyframes slot-glow {
+  from {
+    box-shadow:
+      inset 0 0 0 1px var(--gold),
+      0 0 0.6cqw rgba(255, 225, 161, 0.5);
+  }
+  to {
+    box-shadow:
+      inset 0 0 0 1px var(--gold),
+      0 0 2.4cqw var(--gold);
+  }
+}
+.gate[data-ready="1"] .lane.load .what {
+  color: var(--gold);
+  text-shadow: 0 0 0.9em rgba(255, 225, 161, 0.6);
+  animation: blink 1.1s steps(2, jump-none) infinite;
+}
+@keyframes blink {
+  to {
+    opacity: 0.5;
+    text-shadow: none;
+  }
+}
+.gate[data-ready="1"][data-state="open"] .lane.load .hop {
+  animation: coin-ask 0.9s cubic-bezier(0.3, 0, 0.3, 1) infinite;
+}
+/* in it goes: the last stretch, then behind the slot's plate */
+.gate[data-state="go"] .lane.load {
+  --dur: 0.5s;
+  --ease: cubic-bezier(0.5, 0, 0.85, 0.5);
+}
+.gate[data-state="go"] .lane.load .hop {
+  transform-origin: 92% 50%;
+  animation: coin-in 0.5s linear forwards;
+}
+.gate[data-state="go"] .lane.load .shade {
+  opacity: 0;
+  transition: opacity 0.3s 0.2s;
+}
+@keyframes coin-in {
+  55% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.25);
+    opacity: 0;
+  }
+}
+.gate[data-state="go"] .slot {
+  animation: slot-take 0.5s ease-out 0.42s;
+}
+@keyframes slot-take {
+  30% {
+    background: var(--gold);
+    box-shadow: 0 0 5cqw var(--gold);
+  }
+}
+.g-hint {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: 0.68em;
+  text-align: center;
+  color: var(--muted);
+}
+.gate[data-state="nudge"] .g-hint {
+  color: var(--gold);
+}
+
+/* a tall glass (phones): the title stacks and the coins grow */
+@container (max-aspect-ratio: 1/1) {
+  .gate {
+    padding: 9cqh 6cqw 5cqh;
+  }
+  .g-title {
+    flex-direction: column;
+    gap: 1cqmin;
+  }
+  .g-title .scrawl {
+    width: 42cqmin;
+  }
+  .g-title h1 {
+    font-size: 2.7em;
+  }
+  .lanes {
+    gap: 2.6cqh;
+  }
+  /* 28.28 -> travel 74.64, radius 11.88, 6.28 rad = one turn */
+  .lane {
+    --cw: 28.28;
+    --roll: 360deg;
+  }
+  .lane-cap {
+    font-size: 0.7em;
+  }
+  .lane .opt {
+    font-size: 1.12em;
+  }
+  .g-hint {
+    font-size: 0.8em;
+  }
+}
+
+/* Chinese: the display face is already a slanted hand and its characters fill their boxes, so two-line headings
+   need air and tracking comes down. On the paper card the small labels take the display face too, to match the
+   picture the card route draws. */
+:lang(zh) h2 {
+  line-height: 1.14;
+  letter-spacing: 0;
+}
+:lang(zh) .lane-cap,
+.wallet label:lang(zh) {
+  letter-spacing: 0.06em;
+}
+.poster dt:lang(zh),
+.poster .favs .n:lang(zh),
+.poster .more:lang(zh) {
+  font-family: var(--cond);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hotspot .ring,
-  .loader path,
+  .coin3 .hop,
+  .lane .opt,
   .tile,
   .coin,
   .medal,

@@ -9,10 +9,10 @@ import { easeOutExpo } from "@/lib/ease";
 import { SCRAWL_PATH } from "@/lib/scrawl";
 import { sfx } from "@/lib/sfx";
 import { cardFacts, cardName, hasPoints, inProfit, nf, short, shownBadges, type ShownBadge } from "@/lib/card";
+import { useLang } from "./Lang";
 
 const usd = (n: number, d = 2) => `${n < 0 ? "−" : ""}$${nf(Math.abs(n), d)}`;
 const img = (u: string | null | undefined) => (u ? `/api/img?u=${encodeURIComponent(u)}` : null);
-const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
 /** A number that starts as a smear part-way up and counts into place. */
 function Count({ to, d = 0, prefix = "", suffix = "", run, dur = 1300, from = 0.55 }: { to: number; d?: number; prefix?: string; suffix?: string; run: boolean; dur?: number; from?: number }) {
@@ -79,6 +79,8 @@ function Medals({ badges, rest = 0 }: { badges: ShownBadge[]; rest?: number }) {
 export default function Story({ data, power, onExit, origin }: { data: Wrapped | null; power: "off" | "boot" | "on"; onExit(): void; origin: string }) {
   const [i, setI] = useState(0);
   const [copied, setCopied] = useState(false);
+  const { lang, t } = useLang();
+  const st = t.story;
   const who = data ? data.name || short(data.address) : "";
 
   const slides = useMemo<Slide[]>(() => {
@@ -96,7 +98,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
           <h1>
             WRAPPED <em>{data.year}</em>
           </h1>
-          <p className="cap">{who}&rsquo;s year on 42</p>
+          <p className="cap">{st.yearOn42(who)}</p>
         </div>
       ),
     });
@@ -106,9 +108,9 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
         tone: "lav",
         body: () => (
           <div className="s-center">
-            <p className="cap">No trades found for</p>
+            <p className="cap">{st.emptyCap}</p>
             <p className="big small">{short(data.address)}</p>
-            <p className="sub">This wallet has not traded on 42 in {data.year}. Check the address, or try your 42 trading wallet.</p>
+            <p className="sub">{st.emptySub(data.year)}</p>
           </div>
         ),
       });
@@ -121,16 +123,13 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
         tone: "lav",
         body: (on) => (
           <div className="s-center">
-            <p className="cap">Your first trade on 42</p>
+            <p className="cap">{st.firstCap}</p>
             <p className="big">
               <span className="count" data-settled={on ? "1" : "0"}>
-                {dt.getUTCDate()} {MONTHS[dt.getUTCMonth()]}
-                {dt.getUTCFullYear() !== data.year ? ` ${dt.getUTCFullYear()}` : ""}
+                {st.date(dt, dt.getUTCFullYear() !== data.year)}
               </span>
             </p>
-            <p className="sub">
-              {nf(data.daysOn42 ?? 0)} days ago{data.activeDays ? `. You traded on ${nf(data.activeDays)} of them.` : "."}
-            </p>
+            <p className="sub">{st.firstSub(nf(data.daysOn42 ?? 0), data.activeDays ? nf(data.activeDays) : null)}</p>
           </div>
         ),
       });
@@ -145,11 +144,11 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
             <Tile src={tiles[1] ?? null} x={84} y={20} s={0.9} r={7} delay={90} />
             <Tile src={tiles[2] ?? null} x={86} y={76} s={1.25} r={-5} delay={160} />
             <Tile src={tiles[3] ?? tiles[0] ?? null} x={13} y={78} s={0.8} r={10} delay={220} />
-            <p className="cap">You answered</p>
+            <p className="cap">{st.answeredCap}</p>
             <p className="big" style={{ "--len": nf(data.markets).length + 7 } as CSSProperties}>
-              <Count to={data.markets} run={on} /> <span className="unit">{data.markets === 1 ? "QUESTION" : "QUESTIONS"}</span>
+              <Count to={data.markets} run={on} /> <span className="unit">{st.questions(data.markets)}</span>
             </p>
-            <p className="sub">Every market on 42 is a question. You picked a side on {nf(data.markets)}.</p>
+            <p className="sub">{st.answeredSub(nf(data.markets))}</p>
           </div>
         ),
       });
@@ -162,11 +161,14 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
           <div className="s-split">
             <div className="lead">
               <h2>
-                YOUR TOP
+                {st.top(data.topMarkets.length)[0]}
                 <br />
-                {data.topMarkets.length} {data.topMarkets.length === 1 ? "MARKET" : "MARKETS"}
+                {st.top(data.topMarkets.length)[1]}
               </h2>
-              <p className="sub">The questions you kept coming back to.{data.partial ? " Counted over your latest 6,000 positions." : ""}</p>
+              <p className="sub">
+                {st.topSub}
+                {data.partial ? st.topPartial : ""}
+              </p>
             </div>
             <ol className="rows">
               {data.topMarkets.map((m, k) => (
@@ -174,7 +176,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {m.image ? <img src={img(m.image)!} alt="" /> : <span className="ph" />}
                   <span className="t">{m.title}</span>
-                  <span className="n">{nf(m.count)} {m.count === 1 ? m.unit.slice(0, -1) : m.unit}</span>
+                  <span className="n">{t.card.count(m.count, m.unit)}</span>
                 </li>
               ))}
             </ol>
@@ -187,16 +189,14 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
       tone: "gold",
       body: (on) => (
         <div className="s-center">
-          <p className="cap">Your trading volume</p>
+          <p className="cap">{st.volumeCap}</p>
           <p className="big" style={{ "--len": nf(data.volume, 2).length + 1 } as CSSProperties}>
             <Count to={data.volume} d={2} prefix="$" run={on} />
           </p>
           {data.volumeRank && data.traders ? (
-            <p className="sub">
-              #{nf(data.volumeRank)} of {nf(data.traders)} traders. Top {Math.max(0.1, (data.volumeRank / data.traders) * 100).toFixed(1)}%.
-            </p>
+            <p className="sub">{st.volumeRank(nf(data.volumeRank), nf(data.traders), Math.max(0.1, (data.volumeRank / data.traders) * 100).toFixed(1))}</p>
           ) : (
-            <p className="sub">Across {nf(data.trades)} trades.</p>
+            <p className="sub">{st.volumeTrades(nf(data.trades))}</p>
           )}
         </div>
       ),
@@ -211,12 +211,13 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
             <span className="coin c1" style={{ backgroundImage: "url(/art/coin-btc.svg)" }} />
             <span className="coin c2" style={{ backgroundImage: "url(/art/coin-eth.svg)" }} />
             <span className="coin c3" style={{ backgroundImage: "url(/art/coin-sol.svg)" }} />
-            <p className="cap">On the Blitz track</p>
+            <p className="cap">{st.blitzCap}</p>
             <p className="big">
-              <Count to={b.wins} run={on} /> <span className="unit">{b.wins === 1 ? "WIN" : "WINS"}</span>
+              <Count to={b.wins} run={on} /> <span className="unit">{st.wins(b.wins)}</span>
             </p>
             <p className="sub">
-              In {nf(b.races)} races. Best streak {nf(b.bestStreak)}.{b.rank ? ` #${nf(b.rank)} of ${nf(b.players)} racers.` : ""}
+              {st.blitzSub(nf(b.races), nf(b.bestStreak))}
+              {b.rank ? st.blitzRank(nf(b.rank), nf(b.players)) : ""}
             </p>
           </div>
         ),
@@ -229,11 +230,11 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
         body: () => (
           <div className="s-calls">
             {[
-              ["YOUR BEST CALL", data.bestCall, "up"] as const,
-              ["YOUR TOUGHEST CALL", data.worstCall, "down"] as const,
+              [st.bestCall, data.bestCall, "up"] as const,
+              [st.worstCall, data.worstCall, "down"] as const,
             ].map(([label, c, dir], k) =>
               c ? (
-                <div className="call" data-dir={dir} key={label} style={{ "--d": `${100 + k * 140}ms` } as CSSProperties}>
+                <div className="call" data-dir={dir} key={dir} style={{ "--d": `${100 + k * 140}ms` } as CSSProperties}>
                   <h3>{label}</h3>
                   <div className="card">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -261,14 +262,11 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
         tone: "mint",
         body: (on) => (
           <div className="s-center">
-            <p className="cap">Your result for the year</p>
+            <p className="cap">{st.resultCap}</p>
             <p className="big" data-dir="up" style={{ "--len": nf(data.pnl, 2).length + 2 } as CSSProperties}>
               <Count to={data.pnl} d={2} prefix="+$" run={on} from={0.4} />
             </p>
-            <p className="sub">
-              {nf(data.wins)} calls right, {nf(data.losses)} wrong
-              {data.wins + data.losses > 0 ? `. Hit rate ${((data.wins / (data.wins + data.losses)) * 100).toFixed(0)}%.` : "."}
-            </p>
+            <p className="sub">{st.resultSub(nf(data.wins), nf(data.losses), data.wins + data.losses > 0 ? ((data.wins / (data.wins + data.losses)) * 100).toFixed(0) : null)}</p>
           </div>
         ),
       });
@@ -279,14 +277,14 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
         tone: "gold",
         body: (on) => (
           <div className="s-center">
-            <p className="cap">You collected</p>
+            <p className="cap">{st.pointsCap}</p>
             <p className="big" style={{ "--len": nf(pt.points).length + 7 } as CSSProperties}>
-              <Count to={pt.points} run={on} /> <span className="unit">POINTS</span>
+              <Count to={pt.points} run={on} /> <span className="unit">{st.points}</span>
             </p>
             <p className="sub">
               {pt.rank && pt.holders
-                ? `#${nf(pt.rank)} of ${nf(pt.holders)} on the 42 Points board. Top ${Math.max(0.1, (pt.rank / pt.holders) * 100).toFixed(1)}%.`
-                : "42 Points, on the board with every other trader."}
+                ? st.pointsRank(nf(pt.rank), nf(pt.holders), Math.max(0.1, (pt.rank / pt.holders) * 100).toFixed(1))
+                : st.pointsNoRank}
             </p>
           </div>
         ),
@@ -294,13 +292,13 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
     }
     // the third line of the next screen: Points, unless they have just had a screen of their own
     const third = !pointsScreen
-      ? { v: data.points?.points ?? 0, k: `42 Points${data.points?.rank ? ` · #${nf(data.points.rank)}` : ""}` }
+      ? { v: data.points?.points ?? 0, k: st.pointsRow(data.points?.rank ? nf(data.points.rank) : null) }
       : data.activeDays
-        ? { v: data.activeDays, k: data.activeDays === 1 ? "Day traded" : "Days traded" }
+        ? { v: data.activeDays, k: st.daysTraded(data.activeDays) }
         : data.blitz
-          ? { v: data.blitz.races, k: "Blitz races" }
-          : { v: data.markets, k: "Questions answered" };
-    const badges = shownBadges(data.badges, 4);
+          ? { v: data.blitz.races, k: st.blitzRaces }
+          : { v: data.markets, k: st.questionsAnswered };
+    const badges = shownBadges(data.badges, 4, "webp", t);
     s.push({
       key: "rows",
       tone: "lav",
@@ -308,20 +306,20 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
         <div className="s-split">
           <div className="lead">
             <h2>
-              YOU PUT IN
+              {st.laps[0]}
               <br />
-              THE LAPS
+              {st.laps[1]}
             </h2>
-            <p className="sub">What a year on 42 adds up to.</p>
+            <p className="sub">{st.lapsSub}</p>
           </div>
           <ol className="rows stats">
             <li style={{ "--d": "120ms" } as CSSProperties}>
               <span className="v"><Count to={data.trades} run={on} /></span>
-              <span className="k">Trades</span>
+              <span className="k">{st.trades}</span>
             </li>
             <li style={{ "--d": "210ms" } as CSSProperties}>
               <span className="v"><Count to={data.badges.reduce((n, b) => n + Math.max(1, b.count), 0)} run={on} /></span>
-              <span className="k">Badges</span>
+              <span className="k">{st.badges}</span>
               <Medals badges={badges} rest={data.badges.length - badges.length} />
             </li>
             <li style={{ "--d": "300ms" } as CSSProperties}>
@@ -347,10 +345,10 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
               ))}
             </div>
             <div className="lead">
-              <p className="cap">In your box</p>
-              <h2>{data.passes.length === 1 ? "YOUR AGENTIC PASS" : `${data.passes.length} AGENTIC PASSES`}</h2>
+              <p className="cap">{st.passCap}</p>
+              <h2>{st.pass(data.passes.length)}</h2>
               <p className="sub">
-                {data.passes.map((p) => `${p.name}${p.rarity ? `, ${p.rarity}` : ""}`).join(" · ")}
+                {data.passes.map((p) => `${p.name}${p.rarity ? `${lang === "zh" ? "，" : ", "}${t.rarity[p.rarity] ?? p.rarity}` : ""}`).join(" · ")}
               </p>
             </div>
           </div>
@@ -358,8 +356,10 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
       });
     }
     // The summary is the share card itself: what is on this screen is what X shows under the link (app/card).
-    const facts = cardFacts(data);
-    const link = `${origin}/?w=${data.address}`;
+    const facts = cardFacts(data, lang);
+    // the link carries the language, so the preview under a Chinese post is the Chinese card
+    const tail = lang === "zh" ? "&lang=zh" : "";
+    const link = `${origin}/?w=${data.address}${tail}`;
     s.push({
       key: "summary",
       tone: "hot",
@@ -374,7 +374,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
               <p className="who">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {data.avatar ? <img src={img(data.avatar)!} alt="" /> : null}
-                <span>{cardName(data)}&rsquo;S</span>
+                <span>{t.card.owner(cardName(data))}</span>
               </p>
               <h2 className="mark">
                 <svg viewBox="0 0 98 56" aria-label="42">
@@ -398,14 +398,14 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
               </dl>
               {data.topMarkets.length ? (
                 <div className="favs">
-                  <h3>{data.topMarkets.length === 1 ? "TOP MARKET" : "TOP MARKETS"}</h3>
+                  <h3>{t.card.topMarkets(data.topMarkets.length)}</h3>
                   <ol>
                     {data.topMarkets.map((m) => (
                       <li key={m.title}>
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         {m.image ? <img src={img(m.image)!} alt="" /> : <span className="ph" />}
                         <span className="t">{m.title}</span>
-                        <span className="n">{nf(m.count)} {m.count === 1 ? m.unit.slice(0, -1) : m.unit}</span>
+                        <span className="n">{t.card.count(m.count, m.unit)}</span>
                       </li>
                     ))}
                   </ol>
@@ -419,11 +419,9 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
               className="pill gold"
               target="_blank"
               rel="noreferrer"
-              href={`https://x.com/intent/post?text=${encodeURIComponent(
-                `My ${data.year} on 42: ${nf(data.markets)} questions answered, $${nf(data.volume)} traded${data.blitz ? `, ${nf(data.blitz.wins)} Blitz wins` : ""}.\n\nGet yours: ${link}\n\n@42space #AgenticMining`,
-              )}`}
+              href={`https://x.com/intent/post?text=${encodeURIComponent(st.post(data.year, nf(data.markets), nf(data.volume), data.blitz ? nf(data.blitz.wins) : null, link))}`}
             >
-              Share on X
+              {st.shareX}
             </a>
             <button
               className="pill"
@@ -434,10 +432,10 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
                 });
               }}
             >
-              {copied ? "Link copied" : "Copy link"}
+              {copied ? st.copied : st.copy}
             </button>
-            <a className="pill" href={`/card/${data.address}`} download={`42-wrapped-${data.year}.jpg`}>
-              Save card
+            <a className="pill" href={`/card/${data.address}${lang === "zh" ? "?lang=zh" : ""}`} download={`42-wrapped-${data.year}.jpg`}>
+              {st.save}
             </a>
           </div>
         </div>
@@ -449,21 +447,21 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
       body: (on) => (
         <div className="s-global">
           <h2>
-            PART OF
+            {st.bigger[0]}
             <br />
-            SOMETHING BIGGER
+            {st.bigger[1]}
           </h2>
           <dl>
-            <div><dd><Count to={data.global.traders} run={on} /></dd><dt>traders on 42 in {data.year}</dt></div>
-            <div><dd><Count to={data.global.blitzPlayers} run={on} /></dd><dt>racers on the Blitz track</dt></div>
-            <div><dd><Count to={data.global.passes} run={on} /></dd><dt>Agentic Passes minted</dt></div>
-            <div><dd><Count to={data.global.points} run={on} /></dd><dt>42 Points handed out</dt></div>
+            <div><dd><Count to={data.global.traders} run={on} /></dd><dt>{st.gTraders(data.year)}</dt></div>
+            <div><dd><Count to={data.global.blitzPlayers} run={on} /></dd><dt>{st.gRacers}</dt></div>
+            <div><dd><Count to={data.global.passes} run={on} /></dd><dt>{st.gPasses}</dt></div>
+            <div><dd><Count to={data.global.points} run={on} /></dd><dt>{st.gPoints}</dt></div>
           </dl>
         </div>
       ),
     });
     return s;
-  }, [data, who, origin, copied]);
+  }, [data, who, origin, copied, lang, t, st]);
 
   useEffect(() => {
     if (power === "off") setI(0);
@@ -475,8 +473,8 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
   useEffect(() => {
     if (power !== "on" || !wallet) return;
     const warm = new Image();
-    warm.src = `/card/${wallet}`;
-  }, [power, wallet]);
+    warm.src = `/card/${wallet}${lang === "zh" ? "?lang=zh" : ""}`;
+  }, [power, wallet, lang]);
 
   const last = slides.length - 1;
   const next = useCallback(() => {
@@ -531,20 +529,20 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
           {sl.body(k === i && power === "on")}
         </section>
       ))}
-      <nav className="rail" aria-label="Progress">
+      <nav className="rail" aria-label={st.progress}>
         {slides.map((sl, k) => (
-          <button key={sl.key} data-on={k === i ? "1" : "0"} aria-label={`Screen ${k + 1}`} onClick={() => setI(k)} />
+          <button key={sl.key} data-on={k === i ? "1" : "0"} aria-label={st.screen(k + 1)} onClick={() => setI(k)} />
         ))}
       </nav>
-      <button className="close" aria-label="Close" onClick={onExit}>
+      <button className="close" aria-label={st.close} onClick={onExit}>
         <svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
       <div className="ctl">
         {i > 0 ? (
-          <button className="pill ghost" onClick={back}>BACK</button>
+          <button className="pill ghost" onClick={back}>{st.back}</button>
         ) : null}
         <button className="pill go" onClick={next}>
-          {i === 0 ? "START" : i >= last ? "EXIT" : "NEXT"}
+          {i === 0 ? st.start : i >= last ? st.exit : st.next}
         </button>
       </div>
       <div className="scan" aria-hidden />

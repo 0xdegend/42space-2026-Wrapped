@@ -1,26 +1,53 @@
 "use client";
 
-// The flow around the room: paste a wallet, the ticket prints while the year is read, push it in,
-// the camera goes into the screen, the story plays, and you come back out to the booth.
+// The flow around the room. The site opens on the gate: the terminal's own screen, drawn before the room exists,
+// where the visitor picks a language and sound while the booth loads behind it. A coin in, and the camera pulls
+// back out of the screen into the booth. Then: paste a wallet, the ticket prints while the year is read, push it
+// in, the camera goes into the screen, the story plays, and you come back out to the booth.
 // A ticket that is out (printed, or back in the slot after the story) can go home to the printer: Esc, the
 // "Put ticket back" button, emptying the wallet field, or printing another wallet all send it back first,
 // so every wallet gets the whole print.
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { preload } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { Wrapped } from "@/lib/wrapped";
 import type { Phase, RoomHandle } from "./Room";
 import Story from "./Story";
+import Gate, { type GateState } from "./Gate";
+import { LangProvider } from "./Lang";
 import { SCRAWL_PATH } from "@/lib/scrawl";
 import { sfx } from "@/lib/sfx";
+import { boot } from "@/lib/boot";
+import { COPY, type Lang } from "@/lib/i18n";
+import { LANG_COOKIE, SOUND_COOKIE, savePref } from "@/lib/prefs";
+import meta from "@/public/room/room.json";
 
+// The booth is asked for the moment this file runs, before React has drawn the gate: its two big files start
+// downloading (lib/boot.ts) and the room's code starts loading, so both are under way while the visitor chooses.
+if (typeof window !== "undefined") {
+  boot.start();
+  void import("./Room");
+}
 const Room = dynamic(() => import("./Room"), { ssr: false });
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const SCREEN_RATIO = meta.screen.w / meta.screen.h;
 
-export default function Experience() {
-  const [phase, setPhase] = useState<Phase>("hub");
+export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang; sound: boolean | null }) {
+  // A hint in the page's head: the Chinese display face, for a visitor who will see Chinese. (The room's files are
+  // not hinted there. On a slow connection they took the line from the page's own script, and the gate was three
+  // seconds late in answering a tap; they start when that script runs: lib/boot.ts.)
+  if (lang0 === "zh") preload("/fonts/WrappedSC-Oblique.woff2", { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
+
+  const [lang, setLang] = useState<Lang>(lang0);
+  const t = COPY[lang];
+  // null until the visitor has said, at the gate, whether they want sound
+  const [sound, setSound] = useState<boolean | null>(sound0);
+  const [phase, setPhase] = useState<Phase>("gate");
+  const [gate, setGate] = useState<GateState>("open");
+  const [dressed, setDressed] = useState(false);
   const [ready, setReady] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
@@ -28,7 +55,6 @@ export default function Experience() {
   const [ticket, setTicket] = useState<{ name: string; address: string } | null>(null);
   const [power, setPower] = useState<"off" | "boot" | "on">("off");
   const [origin, setOrigin] = useState("");
-  const [sound, setSound] = useState(true);
   const [queued, setQueued] = useState<string | null>(null); // the wallet to print once the ticket is home
   const hotspot = useRef<HTMLButtonElement>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -39,6 +65,12 @@ export default function Experience() {
   phaseNow.current = phase;
   const queuedNow = useRef(queued);
   queuedNow.current = queued;
+  const copy = useRef(t);
+  copy.current = t;
+
+  // how far the booth has come: its bytes, then the model dressed, then its first frames drawn
+  const bytes = useSyncExternalStore(boot.subscribe, boot.progress, () => 0);
+  const loaded = ready ? 1 : bytes * 0.86 + (dressed ? 0.08 : 0);
 
   const print = useCallback(async (a: string) => {
     const id = ++run.current;
@@ -50,7 +82,7 @@ export default function Experience() {
     try {
       const r = await fetch(`/api/wrapped/${a}`);
       const j = await r.json();
-      if (!r.ok) throw new Error(j?.error || "42's data did not answer. Try again in a moment.");
+      if (!r.ok) throw new Error(r.status === 400 ? copy.current.hub.badAddress : copy.current.hub.noAnswer);
       await sleep(Math.max(0, 1900 - (performance.now() - t0)));
       if (id !== run.current) return;
       setData(j as Wrapped);
@@ -61,7 +93,7 @@ export default function Experience() {
       window.history.replaceState(null, "", `?w=${a}`);
     } catch (e) {
       if (id !== run.current) return;
-      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
+      setError(e instanceof Error && e.message ? e.message : copy.current.hub.failed);
       setPhase("hub");
     }
   }, []);
@@ -83,7 +115,7 @@ export default function Experience() {
       const a = raw.trim();
       setError("");
       if (!ADDRESS.test(a)) {
-        setError("Paste a full wallet address: 0x followed by 40 characters.");
+        setError(copy.current.hub.badAddress);
         return;
       }
       const p = phaseNow.current;
@@ -95,19 +127,28 @@ export default function Experience() {
     [print, putBack],
   );
 
-  // sound starts on the first gesture; a visitor who switched it off stays muted next time
+  // ---- the two choices. Each is kept for the next visit, and the page's language attribute follows.
+  const chooseLang = useCallback((l: Lang) => {
+    setLang(l);
+    savePref(LANG_COOKIE, l);
+  }, []);
+  const chooseSound = useCallback((on: boolean) => {
+    setSound(on);
+    savePref(SOUND_COOKIE, on ? "on" : "off");
+    sfx.setEnabled(on);
+    // this tap is the gesture a browser asks for before it will play anything
+    if (on) sfx.unlock();
+  }, []);
   useEffect(() => {
-    let muted = false;
-    try {
-      muted = window.localStorage.getItem("wrapped-sound") === "off";
-    } catch {
-      // private mode: no memory of the choice
-    }
-    if (muted) {
-      sfx.setEnabled(false);
-      setSound(false);
-    }
-    sfx.preload();
+    document.documentElement.lang = t.htmlLang;
+  }, [t]);
+
+  // No sound until the visitor has asked for it. Once they have, it starts on their next click or key press
+  // (a returning visitor's choice is remembered, but a browser still wants a gesture first).
+  useEffect(() => {
+    sfx.setEnabled(sound0 === true);
+    sfx.preload(["coin", "slot_in", "crt_off", "move_out"]);
+    boot.start().then(() => sfx.preload()); // the rest of the sounds wait for the room's files
     const wake = () => sfx.unlock();
     window.addEventListener("pointerdown", wake);
     window.addEventListener("keydown", wake);
@@ -115,7 +156,43 @@ export default function Experience() {
       window.removeEventListener("pointerdown", wake);
       window.removeEventListener("keydown", wake);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ---- the gate. A coin goes in once the visitor has chosen sound; if the booth is still loading, the coin waits.
+  const start = useCallback(() => {
+    if (gate !== "open") return;
+    if (sound === null) {
+      setGate("nudge");
+      setTimeout(() => setGate((g) => (g === "nudge" ? "open" : g)), 1400);
+      return;
+    }
+    setGate(ready ? "go" : "queued");
+  }, [gate, sound, ready]);
+  useEffect(() => {
+    if (ready && gate === "queued") setGate("go");
+  }, [ready, gate]);
+  // two marks on the browser's timeline, for measuring a load: the gate answering, and the booth ready behind it
+  useEffect(() => {
+    performance.mark("wrapped:gate");
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    performance.mark("wrapped:ready");
+    if (gate === "open") sfx.ready();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+  useEffect(() => {
+    if (gate !== "go") return;
+    // the coin rolls into the slot, the screen switches off, and the camera pulls back out of it
+    sfx.insertCoin();
+    const timer = setTimeout(() => {
+      sfx.off();
+      setPhase("opening");
+      setTimeout(() => sfx.whoosh(1.25, false), 140);
+    }, 640);
+    return () => clearTimeout(timer);
+  }, [gate]);
 
   // Esc takes the ticket back (inside the story, Esc leaves the story first: see Story)
   useEffect(() => {
@@ -126,16 +203,17 @@ export default function Experience() {
     return () => window.removeEventListener("keydown", onKey);
   }, [putBack]);
 
-  // a shared link opens straight on that wallet
+  // a shared link opens straight on that wallet, once the visitor is through the gate
+  const [inside, setInside] = useState(false);
   useEffect(() => {
     setOrigin(window.location.origin);
     const w = new URLSearchParams(window.location.search).get("w");
     if (w && ADDRESS.test(w)) {
       setValue(w);
-      if (ready) submit(w);
+      if (inside) submit(w);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
+  }, [inside]);
 
   const onTicketClick = useCallback(() => {
     const p = phaseNow.current;
@@ -144,7 +222,11 @@ export default function Experience() {
     setPhase("inserting");
   }, []);
   const onPhaseDone = useCallback((p: Phase) => {
-    if (p === "inserting") {
+    if (p === "opening") {
+      setPhase("hub");
+      setInside(true);
+      api.current?.hello();
+    } else if (p === "inserting") {
       setPhase("docking");
       sfx.whoosh(1.1, true);
     } else if (p === "docking") {
@@ -174,106 +256,130 @@ export default function Experience() {
     }, 200);
   }, []);
 
+  const atGate = phase === "gate" || phase === "opening";
   const busy = phase === "printing" || (phase === "returning" && queued !== null);
   const inStory = phase === "docking" || phase === "story" || phase === "inserting";
   const showForm = phase === "hub" || phase === "printing" || phase === "ready" || phase === "ejected" || phase === "returning";
   const ticketOut = phase === "ready" || phase === "ejected";
   const passImages = useMemo(() => (data?.passes ?? []).map((p) => `/api/img?u=${encodeURIComponent(p.image)}`), [data]);
+  const lang_ = useMemo(() => ({ lang, t }), [lang, t]);
+  const soundOn = sound === true;
 
   return (
-    <main className="stage" data-phase={phase}>
-      <Room phase={phase} ticket={ticket} passImages={passImages} onTicketClick={onTicketClick} onPhaseDone={onPhaseDone} onReady={() => setReady(true)} hotspotRef={hotspot} screenRef={screen} api={api} />
+    <LangProvider value={lang_}>
+      <main className="stage" data-phase={phase} lang={t.htmlLang}>
+        <Room
+          phase={phase}
+          ticket={ticket}
+          ticketCopy={t.ticket}
+          noteArt={lang === "zh" ? "/art/note-zh.png" : "/art/note.png"}
+          passImages={passImages}
+          onTicketClick={onTicketClick}
+          onPhaseDone={onPhaseDone}
+          onDressed={() => setDressed(true)}
+          onReady={() => setReady(true)}
+          hotspotRef={hotspot}
+          screenRef={screen}
+          api={api}
+        />
 
-      <div ref={screen} className="glass" data-power={power} aria-hidden={power === "off"}>
-        <Story data={data} power={power} onExit={exit} origin={origin} />
-      </div>
+        {/* the dark the gate's screen glows in, until the booth is shown */}
+        <div className="night" data-open={phase === "gate" ? "0" : "1"} aria-hidden />
 
-      <button ref={hotspot} className="hotspot" data-on="0" onClick={onTicketClick} aria-label="Push your ticket into the terminal">
-        <span className="ring" />
-        <span className="tip" data-up={phase === "ejected" ? "1" : "0"}>{phase === "ejected" ? "Watch it again" : "Push your ticket in"}</span>
-      </button>
-
-      <button
-        className="sound"
-        data-hide={inStory ? "1" : "0"}
-        aria-label={sound ? "Turn sound off" : "Turn sound on"}
-        aria-pressed={sound}
-        onClick={() => {
-          sfx.setEnabled(!sound);
-          setSound(!sound);
-          try {
-            window.localStorage.setItem("wrapped-sound", sound ? "off" : "on");
-          } catch {
-            // private mode
-          }
-        }}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden>
-          <path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z" />
-          {sound ? <path className="w" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.6a7.6 7.6 0 0 1 0 10.8" /> : <path className="w" d="M16 9.5l5 5M21 9.5l-5 5" />}
-        </svg>
-      </button>
-
-      <header className="brand" data-hide={inStory ? "1" : "0"}>
-        <svg viewBox="0 0 98 56" aria-label="42">
-          <path d={SCRAWL_PATH} />
-        </svg>
-        <span>
-          WRAPPED <em>2026</em>
-        </span>
-      </header>
-
-      <form
-        className="wallet"
-        data-show={showForm && ready ? "1" : "0"}
-        data-busy={busy ? "1" : "0"}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!busy) submit(value);
-        }}
-      >
-        <div className="head">
-          <label htmlFor="w">{phase === "ready" ? "Ticket printed. Push it into the terminal." : phase === "ejected" ? "Try another wallet" : "Paste a 42 wallet to see its year"}</label>
-          {ticketOut && (
-            <button type="button" className="putback" onClick={() => putBack(true)}>
-              Put ticket back <kbd>Esc</kbd>
-            </button>
+        <div
+          ref={screen}
+          className="glass"
+          data-gate={atGate ? "1" : "0"}
+          data-power={phase === "gate" ? "on" : atGate ? "off" : power}
+          aria-hidden={phase === "gate" ? false : atGate || power === "off"}
+          style={{ "--scr": SCREEN_RATIO } as CSSProperties}
+        >
+          {atGate ? (
+            <Gate lang={lang} onLang={chooseLang} sound={sound} onSound={chooseSound} loaded={loaded} ready={ready} state={gate} onStart={start} />
+          ) : (
+            <Story data={data} power={power} onExit={exit} origin={origin} />
           )}
         </div>
-        <div className="row">
-          <input
-            id="w"
-            ref={field}
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value);
-              api.current?.tapKey();
-              sfx.key();
-              // the wallet has left the field: its ticket goes home
-              if (!e.target.value.trim()) putBack(false);
+
+        <button ref={hotspot} className="hotspot" data-on="0" onClick={onTicketClick} aria-label={t.hub.pushAria}>
+          <span className="ring" />
+          <span className="tip" data-up={phase === "ejected" ? "1" : "0"}>{phase === "ejected" ? t.hub.again : t.hub.push}</span>
+        </button>
+
+        <div className="tools" data-hide={inStory || atGate ? "1" : "0"}>
+          {/* the other language, by its own name */}
+          <button
+            className="tool lang"
+            lang={lang === "zh" ? "en" : "zh-CN"}
+            onClick={() => {
+              chooseLang(lang === "zh" ? "en" : "zh");
+              sfx.next();
             }}
-            placeholder="0x…"
-            spellCheck={false}
-            autoComplete="off"
-            autoCapitalize="off"
-            inputMode="text"
-            disabled={busy}
-          />
-          <button type="submit" disabled={busy}>
-            {busy ? "Reading your year" : "Print my ticket"}
+          >
+            {lang === "zh" ? "EN" : "中文"}
+          </button>
+          <button className="tool" aria-label={soundOn ? t.hub.soundOff : t.hub.soundOn} aria-pressed={soundOn} onClick={() => chooseSound(!soundOn)}>
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M4 9.5h3.2L12 5.6v12.8l-4.8-3.9H4z" />
+              {soundOn ? <path className="w" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.6a7.6 7.6 0 0 1 0 10.8" /> : <path className="w" d="M16 9.5l5 5M21 9.5l-5 5" />}
+            </svg>
           </button>
         </div>
-        <p className="note" data-error={error ? "1" : "0"}>
-          {error || "Nothing to connect or sign. It reads 42's public data."}
-        </p>
-      </form>
 
-      <div className="loader" data-done={ready ? "1" : "0"} aria-hidden={ready}>
-        <svg viewBox="0 0 98 56" aria-label="42">
-          <path d={SCRAWL_PATH} pathLength={1} />
-        </svg>
-        <p>Opening Box 42</p>
-      </div>
-    </main>
+        <header className="brand" data-hide={inStory || atGate ? "1" : "0"}>
+          <svg viewBox="0 0 98 56" aria-label="42">
+            <path d={SCRAWL_PATH} />
+          </svg>
+          <span>
+            WRAPPED <em>2026</em>
+          </span>
+        </header>
+
+        <form
+          className="wallet"
+          data-show={showForm && ready ? "1" : "0"}
+          data-busy={busy ? "1" : "0"}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!busy) submit(value);
+          }}
+        >
+          <div className="head">
+            <label htmlFor="w">{phase === "ready" ? t.hub.printed : phase === "ejected" ? t.hub.another : t.hub.paste}</label>
+            {ticketOut && (
+              <button type="button" className="putback" onClick={() => putBack(true)}>
+                {t.hub.putBack} <kbd>Esc</kbd>
+              </button>
+            )}
+          </div>
+          <div className="row">
+            <input
+              id="w"
+              ref={field}
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value);
+                api.current?.tapKey();
+                sfx.key();
+                // the wallet has left the field: its ticket goes home
+                if (!e.target.value.trim()) putBack(false);
+              }}
+              placeholder="0x…"
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="off"
+              inputMode="text"
+              disabled={busy}
+            />
+            <button type="submit" disabled={busy}>
+              {busy ? t.hub.reading : t.hub.print}
+            </button>
+          </div>
+          <p className="note" data-error={error ? "1" : "0"}>
+            {error || t.hub.note}
+          </p>
+        </form>
+      </main>
+    </LangProvider>
   );
 }

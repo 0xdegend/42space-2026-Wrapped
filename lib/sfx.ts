@@ -2,8 +2,8 @@
 // scripts/sfx_el.py): the printer, the ticket, the slot, the screen, the keys, and every prop that answers the
 // pointer. The story's interface tones (the ready chime, next, back, the counting ticks) are synthesised here, so
 // they stay in tune with each other. Under them plays 42's own soundtrack, "Intelligence Unleashed", the loop their
-// site plays on its mining pages. Sound starts on the first user gesture (browsers refuse it before one) and one
-// switch mutes it all.
+// site plays on its mining pages. Nothing sounds until the visitor has chosen sound at the gate; after that it starts
+// on a user gesture (browsers refuse it before one) and one switch mutes it all.
 import { SFX_TAKES } from "./sfx-data";
 
 type Sound = keyof typeof SFX_TAKES;
@@ -117,22 +117,28 @@ function noise(dur: number, opt: { gain?: number; from?: number; to?: number; q?
 // ---- the recorded sounds
 const buffers = new Map<string, AudioBuffer>();
 const last = new Map<Sound, number>();
-let asked = false;
+const asked = new Set<string>();
+let dec: OfflineAudioContext | null = null;
 
-/** Fetch and decode every take once. Decoding needs no gesture on an offline context, so this can run at load. */
-function preload() {
-  if (asked || typeof window === "undefined") return;
-  asked = true;
+/** Fetch and decode the takes, each once: all of them, or only the sounds named (the gate asks for its few first,
+ *  so they do not queue behind the room's files). Decoding needs no gesture on an offline context. */
+function preload(only?: Sound[]) {
+  if (typeof window === "undefined") return;
   const OC = window.OfflineAudioContext || (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
   if (!OC) return;
-  const dec = new OC(1, 1, 44100);
-  for (const takes of Object.values(SFX_TAKES))
-    for (const t of takes)
+  const d = (dec ??= new OC(1, 1, 44100));
+  for (const [name, takes] of Object.entries(SFX_TAKES)) {
+    if (only && !only.includes(name as Sound)) continue;
+    for (const t of takes) {
+      if (asked.has(t.file)) continue;
+      asked.add(t.file);
       fetch(`/sfx/${t.file}`)
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-        .then((b) => new Promise<AudioBuffer>((ok, no) => dec.decodeAudioData(b, ok, no)))
+        .then((b) => new Promise<AudioBuffer>((ok, no) => d.decodeAudioData(b, ok, no)))
         .then((buf) => buffers.set(t.file, buf))
         .catch(() => {}); // a sound that did not load is a sound that does not play
+    }
+  }
 }
 
 function play(name: Sound, opt: { gain?: number; at?: number; rate?: number } = {}) {
@@ -199,7 +205,7 @@ function playMusic(fade: number) {
 }
 
 export const sfx = {
-  /** fetch the recorded sounds (call once, at load) */
+  /** fetch the recorded sounds: all of them, or the ones named */
   preload,
   /** call from any user gesture: wakes the audio context and starts the soundtrack */
   unlock() {
@@ -223,6 +229,17 @@ export const sfx = {
     }, 230);
   },
   isEnabled: () => enabled,
+  /** a coin rolls along its lane at the gate and settles at the end */
+  lane() {
+    noise(0.46, { gain: 0.018, from: 500, to: 1500, q: 1.1 });
+    play("coin", { at: 0.44, gain: 0.8 });
+  },
+  /** the last coin rolls into the slot */
+  insertCoin() {
+    noise(0.4, { gain: 0.022, from: 600, to: 1900, q: 1.1 });
+    play("coin", { at: 0.3 });
+    play("slot_in", { at: 0.44, rate: 1.12 });
+  },
   /** a key on the booth's keyboard */
   key() {
     play("key");

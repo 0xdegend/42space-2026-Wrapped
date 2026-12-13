@@ -1,11 +1,12 @@
 // The image X (and any link preview) shows for a shared wallet: /card/0x… . Same facts as the summary screen
 // (lib/card.ts), laid on the card art made by scripts/card_art.py. Anything that is not a wallet with a year on 42
-// (/card/default is what the bare site links to) gets the invitation card.
+// (/card/default is what the bare site links to) gets the invitation card. `?lang=zh` draws it in Chinese.
 // Not under /api: link-preview crawlers obey robots rules that often shut /api out.
 
 import { ImageResponse } from "next/og";
 import { getWrapped, type Wrapped } from "@/lib/wrapped";
 import { cardFacts, cardName, clip, nf, shownBadges } from "@/lib/card";
+import { COPY, isLang, widthOf } from "@/lib/i18n";
 import { SCRAWL_PATH } from "@/lib/scrawl";
 
 export const maxDuration = 60;
@@ -83,6 +84,21 @@ async function send(card: ImageResponse, cache: string) {
 const skew = { transform: "skewX(-12deg)" } as const; // the display face has no italic file: lean it, as the browser does
 const display = { fontFamily: "Barlow Condensed", fontWeight: 800 } as const;
 
+/** Display type that may hold Chinese. Latin letters and digits are leaned; Chinese is left as it is, because its
+ *  face ("Wrapped SC") is drawn slanted already. */
+function Lean({ text }: { text: string }) {
+  const runs = text.match(/[\u2e80-\u9fff\uff00-\uffef]+|[^\u2e80-\u9fff\uff00-\uffef]+/g) ?? [];
+  return (
+    <div style={{ display: "flex", alignItems: "baseline" }}>
+      {runs.map((r, i) => (
+        <div key={i} style={{ display: "flex", whiteSpace: "pre", ...(/[\u2e80-\u9fff\uff00-\uffef]/.test(r) ? {} : skew) }}>
+          {r}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Mark({ size, top, width, sub }: { size: number; top: number; width: number; sub?: string }) {
   return (
     <div style={{ position: "absolute", left: 0, top, width, display: "flex", flexDirection: "column", alignItems: "center" }}>
@@ -103,7 +119,11 @@ function Mark({ size, top, width, sub }: { size: number; top: number; width: num
 
 export async function GET(req: Request, ctx: { params: Promise<{ address: string }> }) {
   const { address } = await ctx.params;
-  const origin = new URL(req.url).origin;
+  const here = new URL(req.url);
+  const origin = here.origin;
+  const q = here.searchParams.get("lang");
+  const lang = isLang(q) ? q : "en";
+  const t = COPY[lang];
   let data: Wrapped | null = null;
   if (/^0x[0-9a-fA-F]{40}$/.test(address)) {
     try {
@@ -114,14 +134,18 @@ export async function GET(req: Request, ctx: { params: Promise<{ address: string
   }
   if (data?.empty) data = null;
 
-  const [bg, f500, f600, c600, c800] = await Promise.all(
-    ["/art/card/wide.jpg", "/fonts/Barlow-500.ttf", "/fonts/Barlow-600.ttf", "/fonts/BarlowCondensed-600.ttf", "/fonts/BarlowCondensed-800.ttf"].map((p) => asset(origin, p)),
+  const [bg, f500, f600, c600, c800, zh] = await Promise.all(
+    ["/art/card/wide.jpg", "/fonts/Barlow-500.ttf", "/fonts/Barlow-600.ttf", "/fonts/BarlowCondensed-600.ttf", "/fonts/BarlowCondensed-800.ttf", "/fonts/WrappedSC-Oblique.ttf"].map((p) =>
+      asset(origin, p),
+    ),
   );
+  // the Chinese face comes last: a character the Latin faces do not have is looked for there
   const fonts = [
     { name: "Barlow", data: f500, weight: 500 as const, style: "normal" as const },
     { name: "Barlow", data: f600, weight: 600 as const, style: "normal" as const },
     { name: "Barlow Condensed", data: c600, weight: 600 as const, style: "normal" as const },
     { name: "Barlow Condensed", data: c800, weight: 800 as const, style: "normal" as const },
+    { name: "Wrapped SC", data: zh, weight: 500 as const, style: "normal" as const },
   ];
   const paper = <img src={uri(bg, "image/jpeg")} width={W} height={H} alt="" style={{ position: "absolute", left: 0, top: 0 }} />;
   const frame = { width: W, height: H, display: "flex", position: "relative", fontFamily: "Barlow", fontWeight: 500, color: INK, backgroundColor: "#F5EFFF" } as const;
@@ -132,7 +156,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ address: string
         (
           <div style={frame}>
             {paper}
-            <Mark size={122} top={212} width={1030} sub="Paste a wallet. See its year on 42." />
+            <Mark size={122} top={212} width={1030} sub={t.meta.cardInvite} />
           </div>
         ),
         { width: W, height: H, fonts },
@@ -141,8 +165,14 @@ export async function GET(req: Request, ctx: { params: Promise<{ address: string
     );
   }
 
-  const facts = cardFacts(data);
-  const badges = shownBadges(data.badges, 4, "png");
+  const facts = cardFacts(data, lang);
+  const badges = shownBadges(data.badges, 4, "png", t);
+  // a market's title is cut to one line: 31 Latin letters, a Chinese character counting as two
+  const fit = (title: string) => {
+    let out = clip(title, 31);
+    while (widthOf(out) > 32 && out.length > 4) out = clip(out, out.length - 1);
+    return out;
+  };
   const [avatar, markets, medals] = await Promise.all([
     remote(data.avatar, 96),
     Promise.all(data.topMarkets.map((m) => remote(m.image, 140))),
@@ -155,7 +185,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ address: string
         {paper}
         <div style={{ position: "absolute", left: 0, top: 42, width: 1090, display: "flex", justifyContent: "center", alignItems: "center" }}>
           {avatar ? <img src={avatar} width={42} height={42} alt="" style={{ borderRadius: 21, marginRight: 12 }} /> : null}
-          <div style={{ ...display, ...skew, display: "flex", fontSize: 36, letterSpacing: 1 }}>{cardName(data)}’S</div>
+          <div style={{ ...display, display: "flex", fontSize: 36, letterSpacing: 1 }}>
+            <Lean text={t.card.owner(cardName(data))} />
+          </div>
         </div>
         <Mark size={106} top={92} width={1090} />
 
@@ -192,7 +224,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ address: string
 
         {data.topMarkets.length ? (
           <div style={{ position: "absolute", left: 640, top: 262, width: 520, display: "flex", flexDirection: "column" }}>
-            <div style={{ ...display, ...skew, display: "flex", fontSize: 46, lineHeight: 1 }}>{data.topMarkets.length === 1 ? "TOP MARKET" : "TOP MARKETS"}</div>
+            <div style={{ ...display, display: "flex", fontSize: 46, lineHeight: 1 }}>
+              <Lean text={t.card.topMarkets(data.topMarkets.length)} />
+            </div>
             {data.topMarkets.map((m, k) => (
               <div key={m.title} style={{ display: "flex", alignItems: "center", marginTop: k ? 16 : 24 }}>
                 {markets[k] ? (
@@ -201,10 +235,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ address: string
                   <div style={{ display: "flex", width: 62, height: 62, borderRadius: 14, backgroundColor: "#CDB6FF" }} />
                 )}
                 <div style={{ display: "flex", flexDirection: "column", marginLeft: 20 }}>
-                  <div style={{ display: "flex", fontSize: 27, fontWeight: 600 }}>{clip(m.title, 31)}</div>
-                  <div style={{ display: "flex", fontSize: 20, color: MUTED }}>
-                    {nf(m.count)} {m.count === 1 ? m.unit.slice(0, -1) : m.unit}
-                  </div>
+                  <div style={{ display: "flex", fontSize: 27, fontWeight: 600 }}>{fit(m.title)}</div>
+                  <div style={{ display: "flex", fontSize: 20, color: MUTED }}>{t.card.count(m.count, m.unit)}</div>
                 </div>
               </div>
             ))}

@@ -1,6 +1,8 @@
 "use client";
 
 // Box 42: the baked booth, its camera rig, the ticket, and the toys that answer the pointer.
+// The site opens docked on the terminal's screen (the gate: components/Gate.tsx) while this loads behind it; the
+// first camera move is the pull back out of the screen.
 // The room is modelled and lit in Blender (blender/room.py); every surface here is unlit and wears the bake,
 // so what you see is the Cycles render, live. Only the ticket, the mascot and a few glows are lit in the browser.
 
@@ -8,22 +10,35 @@ import * as THREE from "three";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { Suspense, useEffect, useMemo, useRef, type RefObject } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import meta from "@/public/room/room.json";
 import { easeInOutCubic, easeInQuad, easeOutBack, easeOutCubic, clamp01 } from "@/lib/ease";
 import { sfx } from "@/lib/sfx";
 import { BW_LOCKUP } from "@/lib/binance-wallet";
+import { boot } from "@/lib/boot";
+import type { Copy } from "@/lib/i18n";
 
-export type Phase = "hub" | "printing" | "ready" | "inserting" | "docking" | "story" | "undocking" | "ejected" | "returning";
+export type Phase = "gate" | "opening" | "hub" | "printing" | "ready" | "inserting" | "docking" | "story" | "undocking" | "ejected" | "returning";
 
-export type RoomHandle = { tapKey(): void };
+export type RoomHandle = {
+  tapKey(): void;
+  /** the booth says hello to someone who has just come in: the coins hop on their rack, the mascot waves */
+  hello(): void;
+};
 
 type Props = {
   phase: Phase;
   ticket: { name: string; address: string } | null;
+  /** the words printed on the ticket, in the visitor's language */
+  ticketCopy: Copy["ticket"];
+  /** the writing on the sticky note (public/art/note*.png), in the visitor's language */
+  noteArt: string;
   passImages: string[];
   onTicketClick(): void;
   onPhaseDone(p: Phase): void;
+  /** the model is in and dressed */
+  onDressed(): void;
+  /** the room has drawn its first frames: it can be shown */
   onReady(): void;
   hotspotRef: RefObject<HTMLButtonElement | null>;
   screenRef: RefObject<HTMLDivElement | null>;
@@ -67,7 +82,13 @@ function dockPose(a: number, fov: number): Pose {
   return { pos: c.clone().add(new THREE.Vector3(0, 0, d)), look: c, fov };
 }
 
-function ticketCanvas(name: string, address: string) {
+/** A face from app/layout.tsx by its CSS variable: next/font gives each family a name of its own. */
+const family = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || "sans-serif";
+
+function ticketCanvas(name: string, address: string, copy: Copy["ticket"]) {
+  // Chinese falls through the Latin faces to the display face in --font-zh
+  const cond = `${family("--font-cond")}, ${family("--font-zh")}, 'Arial Narrow', sans-serif`;
+  const mono = `${family("--font-mono")}, ${family("--font-zh")}, ui-monospace, monospace`;
   const c = document.createElement("canvas");
   c.width = 1200;
   c.height = 570;
@@ -85,7 +106,7 @@ function ticketCanvas(name: string, address: string) {
   g.stroke();
   g.setLineDash([]);
   g.textBaseline = "alphabetic";
-  g.font = "800 44px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+  g.font = `800 44px ${cond}`;
   g.fillText("42 WRAPPED", 96, 112);
   // the partner, as on an event ticket: Binance Wallet's lockup in the ticket's ink, its letters on the title's baseline
   const lk = 48 / BW_LOCKUP.h;
@@ -96,18 +117,18 @@ function ticketCanvas(name: string, address: string) {
     for (const d of part.d) g.fill(new Path2D(d));
     g.restore();
   }
-  g.font = "600 30px 'Chivo Mono', ui-monospace, monospace";
+  g.font = `600 30px ${mono}`;
   g.globalAlpha = 0.7;
-  g.fillText("SEASON 2026  ·  ADMIT ONE", 96, 160);
+  g.fillText(copy.season(2026), 96, 160);
   g.globalAlpha = 1;
   const who = (name || `${address.slice(0, 6)}…${address.slice(-4)}`).toUpperCase();
   let size = 150;
   do {
-    g.font = `800 italic ${size}px 'Barlow Condensed', 'Arial Narrow', sans-serif`;
+    g.font = `800 italic ${size}px ${cond}`;
     size -= 6;
   } while (g.measureText(who).width > 770 && size > 40);
   g.fillText(who, 92, 345);
-  g.font = "500 30px 'Chivo Mono', ui-monospace, monospace";
+  g.font = `500 30px ${mono}`;
   g.globalAlpha = 0.75;
   g.fillText(`${address.slice(0, 10)}…${address.slice(-8)}`, 96, 410);
   g.globalAlpha = 1;
@@ -123,11 +144,11 @@ function ticketCanvas(name: string, address: string) {
   g.translate(1010, 285);
   g.rotate(-Math.PI / 2);
   g.textAlign = "center";
-  g.font = "800 62px 'Barlow Condensed', 'Arial Narrow', sans-serif";
-  g.fillText("BOX 42", 0, 0);
-  g.font = "600 28px 'Chivo Mono', ui-monospace, monospace";
+  g.font = `800 62px ${cond}`;
+  g.fillText(copy.box, 0, 0);
+  g.font = `600 28px ${mono}`;
   g.globalAlpha = 0.7;
-  g.fillText("YOUR YEAR, ANSWERED", 0, 52);
+  g.fillText(copy.line, 0, 52);
   g.restore();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -153,19 +174,23 @@ function glowTexture(inner: string, outer: string) {
 
 type Toy = { node: THREE.Object3D; kind: "wobble" | "hop" | "swing" | "bounce" | "flap"; x: number; v: number; hover: boolean; next: number; base: THREE.Vector3; baseQ: THREE.Quaternion; amp: number };
 
-function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady, hotspotRef, screenRef, api }: Props) {
-  const { scene: glb } = useGLTF("/room/room.glb", "/draco/");
+function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, onPhaseDone, onDressed, onReady, hotspotRef, screenRef, api, files }: Props & { files: Files }) {
+  const { scene: glb } = useGLTF(files.room, "/draco/");
   const { camera, size, gl, scene } = useThree();
   const cam = camera as THREE.PerspectiveCamera;
 
   const S = useRef({
-    phase: "hub" as Phase,
+    phase: "gate" as Phase,
     t0: 0,
-    dock: 0, // 0 hub .. 1 docked
+    dock: 1, // 0 hub .. 1 docked (the site opens docked, on the gate)
+    frames: 0, // drawn since the model was dressed
+    live: false, // onReady has been called
+    mascot: null as { wave(): void } | null,
     done: "" as string,
     printed: 0,
     fromSlot: false, // a returning ticket starts in the slot (true) or in the printer's mouth
     cards: [0, 1, 2].map((i) => `/art/pass-${i}.jpg`),
+    note: "/art/note.png",
     rang: { name: "", t: 0 }, // the prop that last sounded, and when
     lamp: 0,
     keys: [] as { node: THREE.Object3D; y0: number; x: number; v: number }[],
@@ -280,7 +305,7 @@ function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady,
         if (re.test(o.name)) S.toys.set(o.name, { node: o, kind, x: 0, v: 0, hover: false, next: 0, base: o.position.clone(), baseQ: o.quaternion.clone(), amp });
       if (/^K_/.test(o.name)) S.keys.push({ node: o, y0: o.position.y, x: 0, v: 0 });
     });
-    onReady();
+    onDressed();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [glb]);
 
@@ -289,6 +314,17 @@ function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady,
       tapKey() {
         const k = S.keys[Math.floor(Math.random() * S.keys.length)];
         if (k) k.v = -0.16;
+      },
+      hello() {
+        ["M_coin_btc", "M_coin_eth", "M_coin_sol"].forEach((name, i) =>
+          setTimeout(() => {
+            const toy = S.toys.get(name);
+            if (!toy) return;
+            toy.v += 4;
+            sfx.toy(name);
+          }, 120 + i * 150),
+        );
+        setTimeout(() => S.mascot?.wave(), 250);
       },
     };
     return () => {
@@ -348,13 +384,17 @@ function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady,
     if (!ticket) return;
     const draw = () => {
       mat.map?.dispose();
-      mat.map = ticketCanvas(ticket.name, ticket.address);
+      mat.map = ticketCanvas(ticket.name, ticket.address, ticketCopy);
       mat.opacity = 1;
       mat.needsUpdate = true;
     };
     draw();
-    document.fonts?.ready.then(draw).catch(() => {});
-  }, [ticket, parts]);
+    // a canvas does not wait for a face: draw again once the faces these words need are in
+    const words = `${ticketCopy.box}${ticketCopy.line}${ticketCopy.season(2026)}`;
+    Promise.all([document.fonts?.ready, document.fonts?.load(`800 40px ${family("--font-zh")}`, words)])
+      .then(draw)
+      .catch(() => {});
+  }, [ticket, ticketCopy, parts]);
   useEffect(() => {
     for (let i = 0; i < 3; i++) {
       // no wallet, or a wallet without passes: the booth's own three
@@ -377,6 +417,26 @@ function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passImages, parts]);
+
+  // ---- the sticky note's writing follows the language
+  useEffect(() => {
+    const m = parts["D_note_text"] as THREE.Mesh | undefined;
+    if (!m || S.note === noteArt) return;
+    S.note = noteArt;
+    new THREE.TextureLoader().load(noteArt, (t) => {
+      if (S.note !== noteArt) return t.dispose();
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      t.flipY = false;
+      const mat = m.material as THREE.MeshBasicMaterial;
+      mat.map?.dispose();
+      mat.map = t;
+      mat.needsUpdate = true;
+      const toy = S.toys.get("M_note");
+      if (toy) toy.v += 3;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteArt, parts]);
 
   // ---- ticket poses (three.js space; the GLB holds the printer rest pose)
   const T = useMemo(() => {
@@ -431,9 +491,15 @@ function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady,
     const t = now - S.t0;
     const aspect = size.width / size.height;
 
+    // the room is ready to be shown once it has drawn a few frames with the mascot in (or without him, if he is late)
+    if (!S.live && ++S.frames > (S.mascot ? 3 : 240)) {
+      S.live = true;
+      onReady();
+    }
+
     // ---------------- ticket
     const tk = T.node;
-    if (S.phase === "hub") {
+    if (S.phase === "hub" || S.phase === "gate" || S.phase === "opening") {
       tk.position.copy(T.hidden);
       tk.quaternion.copy(T.restQ);
     } else if (S.phase === "printing") {
@@ -507,7 +573,11 @@ function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady,
     } else if (S.phase === "undocking") {
       S.dock = 1 - easeInOutCubic(clamp01((t - 0.12) / 0.9));
       if (t > 1.5) done("undocking");
-    } else if (S.phase === "story") S.dock = 1;
+    } else if (S.phase === "opening") {
+      // out of the gate: the same way back as from the story, a little slower, since this is the first look at the room
+      S.dock = 1 - easeInOutCubic(clamp01((t - 0.1) / 1.25));
+      if (t > 1.4) done("opening");
+    } else if (S.phase === "story" || S.phase === "gate") S.dock = 1;
     else S.dock = 0;
     if (poses.current.a !== aspect) {
       const hub = hubPose(aspect);
@@ -636,7 +706,7 @@ function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady,
     document.body.style.cursor = clickable || (name && name !== "D_ticket") ? "pointer" : "";
   };
   const onMove = (e: ThreeEvent<PointerEvent>) => {
-    if (S.phase === "story" || S.phase === "docking") return;
+    if (S.phase === "story" || S.phase === "docking" || S.phase === "gate" || S.phase === "opening") return;
     setHover(pick(e.intersections[0]?.object ?? null));
   };
   const onClick = (e: ThreeEvent<MouseEvent>) => {
@@ -667,7 +737,7 @@ function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady,
         <spriteMaterial map={lampGlow} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} opacity={0} />
       </sprite>
       <Suspense fallback={null}>
-        <Mascot hoverRef={S} />
+        <Mascot url={files.mascot} handle={S} />
       </Suspense>
     </>
   );
@@ -676,8 +746,8 @@ function Scene({ phase, ticket, passImages, onTicketClick, onPhaseDone, onReady,
 const BLACK = new THREE.Color(0, 0, 0);
 
 /** Clawby, the booth's mascot: stands on the terminal, idles, and waves when you point at him. */
-function Mascot({ hoverRef }: { hoverRef: { hoverName: string } }) {
-  const { scene, animations } = useGLTF("/room/mascot.glb");
+function Mascot({ url, handle }: { url: string; handle: { mascot: { wave(): void } | null } }) {
+  const { scene, animations } = useGLTF(url);
   const group = useRef<THREE.Group>(null);
   const { actions, mixer } = useAnimations(animations, group);
   const fit = useMemo(() => {
@@ -726,6 +796,13 @@ function Mascot({ hoverRef }: { hoverRef: { hoverName: string } }) {
     w.reset().setLoop(THREE.LoopOnce, 1).fadeIn(0.2).play();
     w.clampWhenFinished = true;
   };
+  useEffect(() => {
+    handle.mascot = { wave };
+    return () => {
+      handle.mascot = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handle, actions]);
   const spot = (meta as { mascot?: { pos: number[] } }).mascot?.pos ?? [meta.screen.center[0] + 0.2, 0.765, -0.2];
   return (
     <group ref={group} position={[spot[0], spot[1] + fit.y, spot[2]]} rotation={[0, -0.25, 0]} scale={fit.s} onPointerOver={wave} onClick={wave}>
@@ -734,15 +811,22 @@ function Mascot({ hoverRef }: { hoverRef: { hoverName: string } }) {
   );
 }
 
+type Files = { room: string; mascot: string };
+
 export default function Room(props: Props) {
+  // the model's bytes come from lib/boot.ts, which began fetching them before this file was even asked for
+  const [files, setFiles] = useState<Files | null>(null);
+  useEffect(() => {
+    let on = true;
+    boot.start().then((f) => on && setFiles(f));
+    return () => {
+      on = false;
+    };
+  }, []);
   return (
     <Canvas flat dpr={[1, 2]} gl={{ antialias: true, powerPreference: "high-performance" }} camera={{ fov: 23, near: 0.1, far: 60, position: [0.3, 0.68, 4.05] }} resize={{ scroll: false }} style={{ position: "fixed", inset: 0 }}>
       <color attach="background" args={["#8f7ad6"]} />
-      <Suspense fallback={null}>
-        <Scene {...props} />
-      </Suspense>
+      <Suspense fallback={null}>{files ? <Scene {...props} files={files} /> : null}</Suspense>
     </Canvas>
   );
 }
-
-useGLTF.preload("/room/room.glb", "/draco/");
