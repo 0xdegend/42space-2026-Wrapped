@@ -633,9 +633,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
             <div className="say">
               <h3 id="tip-title">{t.credit.tip}</h3>
               <p className="sub">{t.credit.tipSub(CREATOR.handle)}</p>
-            </div>
-            {/* the address whole, as a wallet shows it, with its copy button */}
-            <div className="pay">
+              {/* the address whole and on one line, as a wallet shows it */}
               <code className="addr">{TIP.address}</code>
               <button
                 ref={tipCopy}
@@ -654,9 +652,6 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
                 {tipCopied ? t.credit.copied : t.credit.copy}
               </button>
             </div>
-            <p className="fine">
-              {t.credit.tipCheck} {t.credit.tipNet}
-            </p>
             <button ref={tipX} className="x" aria-label={st.close} tabIndex={tip ? 0 : -1} onClick={closeTip}>
               <svg viewBox="0 0 24 24" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>

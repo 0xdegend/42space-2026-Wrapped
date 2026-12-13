@@ -1130,8 +1130,9 @@ dd {
 .tipjar .sheet {
   position: relative;
   display: grid;
-  grid-template: "qr say" auto "qr fine" 1fr "pay pay" auto / auto minmax(0, 1fr);
-  gap: 1.8cqmin 4cqmin;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4cqmin;
   max-width: 100%;
   padding: 4.4cqmin;
   border-radius: 4cqmin;
@@ -1146,16 +1147,15 @@ dd {
   transform: none;
 }
 .tipjar .qr {
-  grid-area: qr;
   display: block;
   width: 31cqmin;
   height: 31cqmin;
   border-radius: 2.2cqmin;
 }
 .tipjar .say {
-  grid-area: say;
   display: grid;
-  gap: 1.7cqmin;
+  gap: 1.9cqmin;
+  justify-items: start;
   min-width: 0;
   text-align: left;
 }
@@ -1168,43 +1168,25 @@ dd {
 .tipjar .sub {
   font-size: 0.8em;
 }
-.tipjar .fine {
-  grid-area: fine;
-  margin: 0;
-  max-width: 36em;
-  font-size: 0.62em;
-  line-height: 1.4;
-  color: var(--muted);
-}
-/* the address whole and on one line, as a wallet shows it, with its copy button: a field, like the wallet panel's */
-.tipjar .pay {
-  grid-area: pay;
-  display: flex;
-  align-items: center;
-  gap: 1.6cqmin;
-  margin-top: 1.4cqmin;
-  padding: 1cqmin 1cqmin 1cqmin 2.4cqmin;
-  border-radius: 99em;
+/* the address whole and on one line, as a wallet shows it: one click takes all of it. (A screen too narrow to hold
+   it breaks it into two even lines.) */
+.tipjar .addr {
+  max-width: 100%;
+  padding: 1.7cqmin 2cqmin;
+  border-radius: 1.8cqmin;
   background: color-mix(in srgb, var(--bg) 70%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
-}
-.tipjar .addr {
-  flex: 1;
-  min-width: 0;
   font-family: var(--mono);
   font-weight: 500;
-  font-size: 0.64em;
+  font-size: 0.6em;
   color: var(--text);
-  /* one click takes the whole address; if a narrow screen cannot hold it, it breaks into two even lines */
   user-select: all;
   -webkit-user-select: all;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.tipjar .pay .pill {
-  flex: none;
+.tipjar .say .pill {
   min-width: 9.6em;
-  font-size: 0.8em;
   white-space: nowrap;
 }
 .tipjar .x {
@@ -1420,38 +1402,27 @@ dd {
     padding: 6cqh 3cqw;
   }
   .tipjar .sheet {
-    grid-template: "qr" "say" "pay" "fine" / minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
-    gap: 4.4cqmin;
+    gap: 5cqmin;
     padding: 8cqmin 4cqmin 6cqmin;
   }
   .tipjar .qr {
     width: 46cqmin;
     height: 46cqmin;
   }
-  .tipjar .say,
-  .tipjar .fine {
+  .tipjar .say {
     justify-items: center;
+    gap: 3cqmin;
     text-align: center;
   }
   .tipjar h3 {
     padding-right: 0;
   }
-  /* the address on one line across the panel, its button under it */
-  .tipjar .pay {
-    flex-direction: column;
-    align-self: stretch;
-    justify-self: stretch;
-    gap: 3cqmin;
-    margin: 0;
-    padding: 3.4cqmin 1.6cqmin 3cqmin;
-    border-radius: 3.4cqmin;
-  }
+  /* the address on one line across the panel */
   .tipjar .addr {
-    flex: none;
-    max-width: 100%;
+    padding: 3cqmin 1.6cqmin;
     font-size: 3.2cqw;
-    text-align: center;
   }
 }
 
