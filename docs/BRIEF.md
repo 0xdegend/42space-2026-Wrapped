@@ -49,6 +49,52 @@ shown unlit in the browser, so the page displays the Cycles render live.
   measured and removed, and the last two seconds morph into the first two, so nothing jumps and the crowd in
   the foreground does not double. Run it again if 42 sends a new film.
 
+## The two live props: Blitz and Agentic Mining
+Added 14 Dec 2026 (Seyi: the room had nothing on Blitz and nothing on Agentic Mining; then, "animate them").
+They stand in the only two free spots that a phone's frame shows as well as a wide screen's.
+
+- **The Blitz race board**, on the window sill between the radio's antenna and the trophy (which moved 1.5 cm
+  right to clear it). A cream toy frame, 35 x 30 cm, leaning back on two feet: BLITZ raised on a violet header
+  beside three start lamps, a lane each for BTC, ETH and SOL with the official marks on the coins, a chequered
+  post, 42's scrawl, and a WINS window.
+  - It runs a race about every twelve seconds: ready, set, go on the lamps, the three coins roll down their rails
+    (a lane is exactly one turn of a coin's rim, so a mark is upright at both ends), the first to the post
+    wins, and they roll home.
+  - **The race is 42's own.** The board runs 42's last finished race again: the winner is the token that won
+    it, and the others trail by how far their price change was behind. 42 finishes one every 37 seconds, so a
+    result is shown about three times, told a little differently each time (the lead changes on the way).
+    Until the feed answers, or if it does not, the board runs races of its own and claims nothing.
+  - **The WINS window** shows the visitor's own Blitz wins once their ticket has printed (the figures roll in
+    like a counter's wheels), and goes back to dashes when the ticket goes home.
+  - Under the pointer (or a finger) a race starts at once and is heard: two pips and a go, the roll, the
+    coins against the post, a chime for the winner. Left alone it runs silent.
+- **The Agentic Mining rig**, on the terminal, left of the mascot. A cream dock with a blade for each of 42's
+  agents: a miniature Agentic Pass (the booth's own three, `public/art/pass-*.jpg`) rimmed with the light its
+  art is drawn in, blue for Codex, red for Claude, silver for Grok, over five charge pips.
+  - **The pips are 42's own numbers:** each agent's share of the Points empowered into its passes in the week
+    now running, against the leader's five. On 14 Dec that was Codex 65,154, Claude 53,679, Grok 18,006: five
+    pips, four, one. Without the feed each shows three.
+  - It charges every nine and a half seconds: the pips fill one by one, each agent's rim flares as its last
+    pip comes on, and a light crosses its pass. Under the pointer it charges again from empty and the three
+    blades hop in turn.
+  - The wall cards are still the visitor's own passes. The rig is the three agents, this week.
+- **The chip.** Pointing at either (a tap, on a phone) puts up a chip with its name and what it is showing:
+  "Blitz · ETH won the last race", "Agentic Mining · Codex is the most empowered this week". The second half
+  is only there when the feed has answered and the board is showing that race.
+- **How they are built.** `build_blitz` and `build_rig` in `blender/room.py`. Everything that holds still is
+  baked (PROPS atlas). What moves or lights up is a `D_` part, dressed and run by `components/RoomLive.ts`:
+  the coins (lit live, since a coin that travels cannot wear a bake, and hidden from the bake so they leave no
+  shadow behind), the lamps, the counter's figures, the rims, the pass art and the pips. A light is made with
+  `lit()`: it glows in a review still and is plain in the bake, so no glow is baked into what stands around
+  it. The lamps' glow and the light that crosses a pass are added in the browser and named `L_`.
+- **The feed.** `app/api/live` reads two public addresses of 42's, no key:
+  `rest.ft.42.space/api/v1/token-races?status=finalised&limit=1` and
+  `www.42.space/api/mining/points/summary` (`current.empoweredByAgent`). The server asks 42 at most once in
+  15 seconds for the race and once in five minutes for the Empower figures, whatever the number of visitors,
+  and the answer may sit in a shared cache for 15 seconds. The page asks every 40 seconds while it is in view.
+- A visitor whose system asks for less motion gets both props still: the coins wait at the start and the rig
+  holds its charge, until the pointer asks.
+
 ## The gate: what the site opens on
 The first thing on screen is the terminal's screen itself, filling the view, in the dark. It is page markup
 and CSS only (`components/Gate.tsx`, the `.gate` and `.lane` rules in `app/globals.css`), sent in the page's
@@ -131,8 +177,9 @@ titles, outcomes, names) is shown as sent.
 
 ## Pipeline
 1. `LOOK=std blender -b --factory-startup --python blender/room.py -- still out.png hub 48 1280` review still
-   (`hub`, `dock`, `wide`, and four long-lens views from the hub position: `mon` the terminal, `left` the
-   desk left of it, `right` the desk right of the keyboard, `note` the sticky note). The Blender `hub` camera
+   (`hub`, `dock`, `wide`, and six long-lens views from the hub position: `mon` the terminal, `left` the
+   desk left of it, `right` the desk right of the keyboard, `note` the sticky note, `sill` the Blitz board,
+   `rig` the Agentic Mining rig). The Blender `hub` camera
    is a fixed 50 mm and is tighter than any frame the app shows. Review the hero object from `mon` and `dock`
    before every bake, not only the wide hub shot.
 2. `LOOK=std blender -b --factory-startup --python blender/room.py -- bake blender/out/final 64 1.0`
@@ -183,6 +230,8 @@ Next 16, React 19, three + react-three-fiber. `npm run dev` serves it on port 34
   before another wallet prints, so every wallet gets the whole print-and-slot sequence. Inside the story, Esc
   leaves the story first.
 - `components/Room.tsx`: the baked scene, camera rig, ticket, toys, mascot, DOM anchors.
+- `components/RoomLive.ts`: the Blitz board's race and the mining rig's lights (above). `lib/live.ts` +
+  `app/api/live`: what they show, from 42's public feeds.
 - `components/Story.tsx`: the screens on the glass. `app/globals.css` holds all styling.
 - `components/Gate.tsx`: the gate (above). `components/Lang.tsx`: the visitor's language, for everything under
   the stage. `lib/i18n.ts`: the words. `lib/boot.ts`: the room's downloads. `lib/prefs.ts`: the two cookies.
@@ -199,7 +248,9 @@ Next 16, React 19, three + react-three-fiber. `npm run dev` serves it on port 34
   `lib/sfx-data.ts`; raw downloads are kept in `scripts/el-raw` so a re-run costs nothing; the key is read
   from the 42 film's `.env` at run time and never copied). The printer, the ticket, the slot, the camera
   move, the screen, the keys, and each prop under the pointer (standees, coins, trophy, cards, radio,
-  antenna, lamp, Binance block, tumbler, cap, note, mascot). The story's interface tones stay synthesised.
+  antenna, lamp, Binance block, tumbler, cap, note, mascot). The story's interface tones stay synthesised,
+  and so do the two live props' lights (the Blitz board's start pips and winner's chime, the rig's charge);
+  what is physical there is recorded (a coin against the post, a blade hopping).
   The mix is measured, not yet judged by ear: effects sit 3.5 to 10 dB under the music; `LEVEL` in
   `lib/sfx.ts` moves them all. The music is 42's own soundtrack, "Intelligence Unleashed"
   (`public/audio/42-intelligence-unleashed.mp3`, 2:40, taken from
@@ -281,11 +332,19 @@ frame by frame (`11`), the twelve screens in Chinese (`12`) and the Chinese shar
 Added 14 Dec 2026: the maker's plate with its chip, the credit in the wallet panel, the last screen and the tip
 panel on desktop and on a phone in both languages (`14`).
 
+Added 14 Dec 2026, later: the Blitz board and the Agentic Mining rig in the booth, on desktop and on a phone,
+with a race frame by frame, the rig charging, the wins counter and both chips (`15`).
+
 Checking without ears or eyes on the page (development only): `window.__wrappedSfx` lists the sounds played,
-in order; `window.__wrappedFilm` is the window film's video element (the loop point is at 12.77 s).
+in order; `window.__wrappedFilm` is the window film's video element (the loop point is at 12.77 s);
+`window.__wrappedLive` is the two live props (`.blitz.poke(performance.now() / 1000)` starts a race,
+`.rig.poke(...)` a charge).
 
 ## Not done yet
-A read of the Chinese by a native speaker (now also the credit and the tip panel). The tip's copy button and QR
+The two live props (14 Dec 2026): their sounds have not been judged by ear, they have not been tried on a real
+phone, and `/api/live` has not been checked on the deployed site. The announcement film's copy of the booth does
+not have them.
+A read of the Chinese by a native speaker (now also the credit, the tip panel and the two props' chips). The tip's copy button and QR
 code have not been tried in the Binance Wallet browser or scanned with a real phone. A smaller room file for phones (the 5.9 MB file is what a phone
 waits for at the gate: about 8 s on fast 4G). The terminal on the share card still wears the English sticky
 note in the Chinese card. The gate has not been tried on a real phone or in the Binance Wallet browser.

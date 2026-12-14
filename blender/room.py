@@ -11,6 +11,8 @@
 #   - One hue family (42 lavender) with the terminal as the most saturated object; gold and magenta are accents.
 #   - Key = warm low sun from front-left through an off-screen window (gobo); fill = cool violet sky; the track glows behind.
 #   - Names: S_ static, M_ mover (baked, animated in the app), K_ keyboard key, D_ dynamic (not baked).
+#   - A light the app drives (a lamp, a pip, a halo) is a D_ part made with lit(): it glows in a review still and is
+#     plain in the bake, so its glow is never baked into what stands around it.
 import bpy, bmesh, math, sys, json, os, random, re
 import numpy as np
 from mathutils import Vector, Matrix
@@ -426,6 +428,58 @@ def wrap(ob, surf, depth):
     return ob
 
 
+FONTS = {}
+
+
+def lettering(name, body, size, depth, m, atlas, parent, loc, shear=0.0, track=1.0, align="CENTER", font="BarlowCondensed-800.ttf"):
+    """Raised letters in one of the app's own faces (public/fonts), standing in the XZ plane and facing -Y: the name
+    on a prop, as a solid that takes the bake. loc is the middle of the line's height, at its left end, centre or
+    right end, as align says. The edge is eased, and the outline pulled in by as much, so the weight stays as drawn."""
+    if font not in FONTS:
+        FONTS[font] = bpy.data.fonts.load(os.path.join(HERE, "..", "public", "fonts", font))
+    bev = depth * 0.12
+    cu = bpy.data.curves.new(name + "_c", "FONT")
+    cu.body = body
+    cu.font = FONTS[font]
+    cu.size = size
+    cu.shear = shear
+    cu.space_character = track
+    cu.align_x = align
+    cu.align_y = "CENTER"
+    cu.extrude = depth / 2 - bev
+    cu.bevel_depth = bev
+    cu.bevel_resolution = 1
+    cu.offset = -bev
+    cu.resolution_u = 6
+    tmp = bpy.data.objects.new(name + "_c", cu)
+    col.objects.link(tmp)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg))
+    me.name = name
+    bpy.data.objects.remove(tmp)
+    me.transform(Matrix.Rotation(math.pi / 2, 4, "X"))  # the line stands up; its face looks at -Y
+    for p in me.polygons:
+        p.use_smooth = True
+    me.set_sharp_from_angle(angle=math.radians(35))
+    ob = bpy.data.objects.new(name, me)
+    col.objects.link(ob)
+    ob.data.materials.append(m)
+    if atlas:
+        ob["atlas"] = atlas
+    ob.location = loc
+    ob.parent = parent
+    return ob
+
+
+def lit(name, h, strength, off="#4A3A5E"):
+    """A light the app drives. In a review still it glows as it will when it is on; in the bake it is plain and
+    unlit, so nothing around it carries a glow the app cannot switch off."""
+    if MODE == "bake":
+        return mat(name + "_off", off, rough=0.5)
+    return mat(name, h, rough=0.35, emit=h, estr=strength)
+
+
 def lathe(name, prof, m, parent, n=56, sharp=35):
     """A body turned about Z: prof = [(radius, z), ...] from the bottom centre to the top centre (radius 0 at both)."""
     bm = bmesh.new()
@@ -462,6 +516,7 @@ BASE_H = 0.165
 SHELL = (0.70, 0.56, 0.62)  # monitor shell w, d, h
 SHELL_Z0 = BASE_H + 0.03
 SCR_W, SCR_H = 0.515, 0.396  # visible screen (4:3-ish)
+TROPHY_X = -0.385  # on the sill; the Blitz board stands on its left
 # Centre of the screen on the front face. The recess (screen + 0.085) must sit inside the flat of the front:
 # about 5 cm of bezel at the sides, 6 at the top, 8 at the chin. With 1 cm at the top the recess broke through
 # the top edge and the monitor read as cut off.
@@ -728,7 +783,7 @@ def build_coins():
 def build_trophy():
     m_gold = mat("gold_shiny", "#FFC247", rough=0.28, metal=0.0, coat=0.9, spec=0.8)
     m_base = mat("ink", PAL["ink"], rough=0.6)
-    root = empty("M_trophy", (-0.40, WALL_Y - 0.07, WIN_Z0 + 0.02), rot=(0, 0, math.radians(-10)))
+    root = empty("M_trophy", (TROPHY_X, WALL_Y - 0.07, WIN_Z0 + 0.02), rot=(0, 0, math.radians(-10)))
     box("S_trophy_base", (0.15, 0.15, 0.05), (0, 0, 0.025), bevel=0.012, seg=3, m=m_base, atlas="PROPS", parent=root)
     box("S_trophy_plate", (0.09, 0.006, 0.026), (0, -0.076, 0.026), bevel=0.002, seg=2, m=mat("gold", PAL["gold"], rough=0.35), atlas="PROPS", parent=root)
     # cup: a lathe profile
@@ -1055,6 +1110,118 @@ def build_note():
     META["note"] = dict(pos=list(root.location), size=N)
 
 
+def build_blitz():
+    """Blitz, 42's token race, as a race board on the window sill between the radio's antenna and the trophy (one of
+    the two free spots a phone's frame also shows). A cream toy frame, a dark face, the name on a violet header
+    beside three start lamps, and a lane each for BTC, ETH and SOL with a chequered post at the far end.
+    The app runs it (components/Room.tsx): the lamps count down, the three coins roll along their rails to the post,
+    and the counter shows the visitor's own wins once a ticket is printed. So the coins, the lamps and the counter's
+    figures are D_ parts; everything else is baked. A coin's travel is one full turn of its rim, so its mark is
+    upright at both ends of the lane."""
+    m_frame = mat("cream", PAL["cream"], rough=0.55)
+    m_face = mat("ink", PAL["ink"], rough=0.6)
+    m_lane = mat("blitz_lane", "#3F2D55", rough=0.55)
+    m_head = mat("shell", PAL["shell"], rough=0.42)
+    m_gold = mat("gold", PAL["gold"], rough=0.35)
+    W, H, D = 0.35, 0.30, 0.034
+    # leaning back 4 degrees on its feet, turned 7 toward the camera
+    root = empty("M_blitz", (-0.70, WALL_Y - 0.10, WIN_Z0 + 0.02), rot=(math.radians(-4), 0, math.radians(7)))
+    zb = 0.012  # the body's foot above the sill
+    zc = zb + H / 2
+    fy = -D / 2
+    rrect("S_blitz_body", W, H, D, 0.034, (0, 0, zc), bevel=0.006, seg=3, m=m_frame, atlas="PROPS", parent=root)
+    for sx in (-1, 1):
+        box(f"S_blitz_foot{sx}", (0.05, 0.085, 0.022), (sx * 0.122, 0.0, 0.011), bevel=0.008, seg=3, m=m_frame, atlas="PROPS", parent=root)
+    rrect("S_blitz_face", W - 0.03, H - 0.03, 0.006, 0.024, (0, fy - 0.001, zc), bevel=0.002, m=m_face, atlas="PROPS", parent=root)
+    # header: the name, and the start lamps in their sockets
+    hz = zb + H - 0.042
+    rrect("S_blitz_head", W - 0.05, 0.046, 0.008, 0.021, (0, fy - 0.004, hz), bevel=0.002, m=m_head, atlas="PROPS", parent=root)
+    lettering("S_blitz_name", "BLITZ", 0.045, 0.006, m_frame, "PROPS", root, (-0.062, fy - 0.0085, hz - 0.001), shear=0.2, track=1.06)
+    for i, (hcol, on) in enumerate(((PAL["red"], 0.25), (PAL["gold"], 0.25), (PAL["mint"], 3.2))):
+        lx = 0.056 + i * 0.031
+        cyl(f"S_blitz_socket{i}", 0.0135, 0.005, (lx, fy - 0.0085, hz), rot=(math.pi / 2, 0, 0), bevel=0.0015, seg=2, m=m_face, atlas="PROPS", parent=root, verts=40)
+        cyl(f"D_blitz_lamp{i}", 0.0105, 0.011, (lx, fy - 0.0105, hz), rot=(math.pi / 2, 0, 0), bevel=0.004, m=lit(f"blitz_lamp{i}", hcol, on), parent=root, verts=40)
+    # three lanes, each with a rail and its coin; a coin starts at the left and stops against the post
+    pitch, lane_w, lane_h, r = 0.064, 0.265, 0.052, 0.027  # (a lane's far end tucks under the post)
+    lx0 = -0.148  # the lanes' left end
+    z0 = zb + 0.077
+    travel = 2 * math.pi * r
+    xs = lx0 + 0.004 + r
+    caught = (0.74, 0.34, 0.55)  # in a review still the race is on; the bake and the app start it from the left
+    for i, (name, hcol) in enumerate((("btc", PAL["btc"]), ("eth", PAL["eth"]), ("sol", PAL["sol"]))):
+        lz = z0 + (2 - i) * pitch
+        rrect(f"S_blitz_lane{i}", lane_w, lane_h, 0.006, lane_h / 2 - 0.001, (lx0 + lane_w / 2, fy - 0.004, lz), bevel=0.0015, m=m_lane, atlas="PROPS", parent=root)
+        box(f"S_blitz_rail{i}", (travel + 0.03, 0.004, 0.0035), (xs + travel / 2, fy - 0.007, lz), bevel=0.001, seg=2, m=m_face, atlas="PROPS", parent=root)
+        at = 0.0 if MODE == "bake" else caught[i]
+        coin = empty(f"M_blitz_{name}", (xs + at * travel, fy - 0.009, lz), parent=root)
+        cyl(f"D_blitz_{name}_rim", r, 0.012, (0, -0.004, 0), rot=(math.pi / 2, 0, 0), bevel=0.003, m=mat(f"coin_{name}", hcol, rough=0.32, metal=0.0, coat=0.6), parent=coin, verts=64)
+        plane(f"D_blitz_{name}_mark", 0.049, 0.049, (0, -0.0107, 0), m=img_mat(f"blitz_mark_{name}", os.path.join(TEX, f"coin-{name}.png"), emit=0.9, alpha=True), parent=coin)
+    # the post: a raised bar with a chequered inlay, one flat sheet in the frame's cream and the face's ink
+    n = 9
+    sq = (3 * pitch - 0.012) / n
+    px = xs + travel + r + 0.002  # its left edge, 2 mm past a coin that has arrived
+    pz = z0 - pitch / 2 + 0.006
+    box("S_blitz_post", (2 * sq, 0.004, n * sq), (px + sq, fy - 0.008, pz + n * sq / 2), bevel=0.001, seg=2, m=m_face, atlas="PROPS", parent=root)
+    bm = bmesh.new()
+    vs = [[bm.verts.new((c * sq, 0, k * sq)) for c in range(3)] for k in range(n + 1)]
+    for k in range(n):
+        for c in range(2):
+            f = bm.faces.new((vs[k][c], vs[k][c + 1], vs[k + 1][c + 1], vs[k + 1][c]))
+            f.material_index = (k + c) % 2
+    flag = new_ob("S_blitz_flag", bm)
+    if sum(p.normal.y for p in flag.data.polygons) > 0:
+        flag.data.flip_normals()
+    flag.data.materials.append(m_frame)
+    flag.data.materials.append(m_face)
+    flag["atlas"] = "PROPS"
+    flag.location = (px, fy - 0.0102, pz)
+    flag.parent = root
+    # the visitor's wins: a window with the count behind it (the app writes the figures), and 42's own scrawl
+    wz = zb + 0.033
+    rrect("S_blitz_window", 0.074, 0.026, 0.004, 0.006, (0.098, fy - 0.005, wz), bevel=0.001, m=m_lane, atlas="PROPS", parent=root)
+    plane("D_blitz_count", 0.068, 0.0215, (0.098, fy - 0.0075, wz), m=mat("blitz_count", "#2A1E3A", rough=0.6), parent=root)
+    lettering("S_blitz_wins", "WINS", 0.0125, 0.002, m_gold, "PROPS", root, (0.054, fy - 0.0045, wz), track=1.25, align="RIGHT")
+    k = 0.05 / 98
+    tube("S_blitz_42", [((x - 49) * k, 0.0, -(y - 28) * k) for x, y in catmull(SCRAWL, 6)], 0.0015, m=m_frame, atlas="PROPS", res=3, parent=root, loc=(-0.118, fy - 0.0042, wz))
+    for o in root.children_recursive:
+        if o.type == "MESH" and o.name.startswith("S_"):
+            o["cull"] = 1  # the board only shivers: its back never turns to the camera
+    META["blitz"] = dict(pos=list(root.location), r=r, travel=travel, tokens=["btc", "eth", "sol"])
+
+
+# Agentic Mining: 42's three agents, each with the light its pass art is drawn in
+AGENTS = (("codex", "#3F86FF", 5), ("claude", "#FF4B55", 4), ("grok", "#CFC6FF", 2))  # agent, light, pips lit in a review still
+
+
+def build_rig():
+    """Agentic Mining, as a rig on the terminal, left of the mascot (the other free spot a phone's frame shows): a
+    cream dock with a blade for each of 42's agents, Codex, Claude and Grok. A blade is a miniature Agentic Pass
+    (its art is the booth's own, public/art/pass-*.jpg) rimmed with the agent's light, over five charge pips on
+    the dock's front. The app runs the lights: the pips fill to each agent's share of the Points empowered this week
+    (42's own feed) and the rims breathe. So the rims, the art and the pips are D_ parts; the dock and the blades'
+    bodies are baked."""
+    m_base = mat("cream", PAL["cream"], rough=0.55)
+    m_face = mat("ink", PAL["ink"], rough=0.6)
+    top = SHELL_Z0 + SHELL[2]
+    root = empty("M_rig", (MON.x - 0.165, MON.y - 0.10, top), rot=(0, 0, math.radians(3)))
+    BW, BD, BH = 0.31, 0.12, 0.046
+    w, h = 0.086, 0.128
+    base = box("S_rig_base", (BW, BD, BH), (0, 0, BH / 2), bevel=0.016, seg=4, m=m_base, atlas="PROPS", parent=root)
+    plate = rrect("S_rig_plate", BW - 0.03, BH - 0.016, 0.004, 0.008, (0, -BD / 2 - 0.0005, BH / 2), bevel=0.001, m=m_face, atlas="PROPS", parent=root)
+    base["cull"] = plate["cull"] = 1
+    for i, (name, hcol, pips) in enumerate(AGENTS):
+        x = (i - 1) * 0.098
+        # the blade stands in the dock, leaning back 6 degrees; its root is where it enters the dock
+        blade = empty(f"M_rig_{name}", (x, 0.0, BH - 0.006), rot=(math.radians(-6), 0, 0), parent=root)
+        rrect(f"D_rig_{name}_halo", w + 0.009, h + 0.009, 0.005, 0.012, (0, 0.002, h / 2), bevel=0.001, m=lit(f"rig_halo_{name}", hcol, 2.3, off="#B9AEDB"), parent=blade)
+        rrect(f"S_rig_{name}_card", w, h, 0.008, 0.009, (0, 0, h / 2), bevel=0.0015, m=m_face, atlas="PROPS", parent=blade)
+        aw = w - 0.009
+        plane(f"D_rig_{name}_art", aw, aw * 1.5, (0, -0.0046, h / 2), m=img_mat(f"rig_art_{name}", os.path.join(HERE, "..", "public", "art", f"pass-{i}.jpg"), emit=0.0 if MODE == "bake" else 0.95), parent=blade)
+        for k in range(5):
+            box(f"D_rig_{name}_pip{k}", (0.011, 0.004, 0.006), (x + (k - 2) * 0.0145, -BD / 2 - 0.003, BH / 2), bevel=0.0015, seg=2, m=lit(f"rig_pip_{name}", hcol, 2.3) if k < pips else lit(f"rig_pip_{name}_dark", "#4A3A5E", 0.0), parent=root)
+    META["rig"] = dict(pos=list(root.location), agents=[a[0] for a in AGENTS], light=[a[1] for a in AGENTS])
+
+
 def build_lights():
     w = bpy.data.worlds.new("sky")
     scene.world = w
@@ -1131,7 +1298,10 @@ def build_cameras():
     left = cam("left", (0.30, -4.05, 0.68), (-0.56, -0.20, 0.10), lens=135)
     right = cam("right", (0.30, -4.05, 0.68), (0.55, -0.40, 0.13), lens=170)
     note = cam("note", (0.30, -4.05, 0.68), (MON.x + 0.36, sc.y, sc.z + 0.09), lens=260)
-    return dict(hub=hub, dock=dock, wide=wide, mon=mon, left=left, right=right, note=note)
+    # review only: the Blitz board on the sill, and the Agentic Mining rig on the terminal
+    sill = cam("sill", (0.30, -4.05, 0.68), (-0.67, WALL_Y - 0.10, WIN_Z0 + 0.185), lens=250)
+    rig = cam("rig", (0.30, -4.05, 0.68), (MON.x - 0.105, MON.y - 0.10, SHELL_Z0 + SHELL[2] + 0.085), lens=250)
+    return dict(hub=hub, dock=dock, wide=wide, mon=mon, left=left, right=right, note=note, sill=sill, rig=rig)
 
 
 def setup_render(samples, w=1600, h=900):
@@ -1187,6 +1357,8 @@ build_partner()
 build_tumbler()
 build_cap()
 build_note()
+build_blitz()
+build_rig()
 build_lights()
 cams = build_cameras()
 finalize()
@@ -1214,7 +1386,8 @@ EYES = [
 ]
 culled = 0
 for ob in scene.objects:
-    if ob.type != "MESH" or not ob.get("atlas") or not is_static(ob) or ob.name.startswith("S_screen"):
+    # (a mover keeps all its faces, since it turns; one that only shifts in place says so with "cull")
+    if ob.type != "MESH" or not ob.get("atlas") or not (is_static(ob) or ob.get("cull")) or ob.name.startswith("S_screen"):
         continue
     mw = ob.matrix_world
     nm = mw.to_3x3()
@@ -1276,7 +1449,7 @@ if MODE == "cutout":
         # seen from its own front left, a little above: the screen looks into the card from the top right corner
         terminal=dict(names=("S_base", "S_slot_lip", "S_slot_dark", "S_btn", "S_led", "S_neck", "S_shell", "S_screen", "S_plate", "S_power", "S_note", "D_note_text", "X_scrawl"),
                       roots=(), eye=(-1.55, -3.35, 1.75), look=(MON.x + 0.02, MON.y, top * 0.5), lens=85),
-        trophy=dict(names=(), roots=("M_trophy",), eye=(-0.95, -3.3, 1.45), look=(-0.40, WALL_Y - 0.07, WIN_Z0 + 0.17), lens=200),
+        trophy=dict(names=(), roots=("M_trophy",), eye=(-0.95, -3.3, 1.45), look=(TROPHY_X, WALL_Y - 0.07, WIN_Z0 + 0.17), lens=200),
     )
     g = groups[which]
     if len(argv) > 5:  # another eye point, "x,y,z", to try an angle
@@ -1496,6 +1669,9 @@ if MODE == "bake":
     for o in scene.objects:
         if o.name.startswith("D_ticket") or o.name == "D_note_text" or (o.name.startswith("D_coin_") and o.name.endswith("_mark")):
             o.hide_render = True
+        # the Blitz board's coins run their lanes, and its counter is written by the app
+        if re.match(r"D_blitz_(btc|eth|sol)_|D_blitz_count$", o.name):
+            o.hide_render = True
     baked = {}
     for name, size in (("ROOM", 4096), ("HERO", 4096), ("PROPS", 4096), ("SHELL", 3072)):
         baked[name] = bake_atlas(name, int(size * scale), samples, outdir)
@@ -1511,6 +1687,8 @@ if MODE == "bake":
         for o in obs:
             o.data.materials.clear()
             o.data.materials.append(m)
+            for pl in o.data.polygons:
+                pl.material_index = 0  # (a mesh that wore two materials, such as the chequered sheet, wears one now)
     # dynamic parts keep plain placeholder materials; the app dresses them
     plain = {}
     for o in scene.objects:

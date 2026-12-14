@@ -12,6 +12,7 @@ import dynamic from "next/dynamic";
 import { preload } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { Wrapped } from "@/lib/wrapped";
+import type { Live } from "@/lib/live";
 import type { Phase, RoomHandle } from "./Room";
 import Story from "./Story";
 import Gate, { type GateState } from "./Gate";
@@ -59,6 +60,7 @@ export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang;
   const [queued, setQueued] = useState<string | null>(null); // the wallet to print once the ticket is home
   const hotspot = useRef<HTMLButtonElement>(null);
   const maker = useRef<HTMLAnchorElement>(null);
+  const tag = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const api = useRef<RoomHandle | null>(null);
@@ -196,6 +198,27 @@ export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang;
     return () => clearTimeout(timer);
   }, [gate]);
 
+  // What the booth's live props show: 42's last Blitz race for the race board, this week's Empower for the mining
+  // rig. Asked once the booth is in, then about as often as 42 finishes a race, while the page is in view.
+  const [live, setLive] = useState<Live | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    let on = true;
+    const read = () => {
+      if (document.hidden) return;
+      fetch("/api/live")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => on && j && setLive(j as Live))
+        .catch(() => {}); // no answer: the board runs races of its own, the rig idles
+    };
+    read();
+    const timer = setInterval(read, 40_000);
+    return () => {
+      on = false;
+      clearInterval(timer);
+    };
+  }, [ready]);
+
   // Esc takes the ticket back (inside the story, Esc leaves the story first: see Story)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -276,12 +299,16 @@ export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang;
           ticketCopy={t.ticket}
           noteArt={lang === "zh" ? "/art/note-zh.png" : "/art/note.png"}
           passImages={passImages}
+          blitzWins={data ? (data.blitz?.wins ?? 0) : null}
+          live={live}
+          roomCopy={t.room}
           onTicketClick={onTicketClick}
           onPhaseDone={onPhaseDone}
           onDressed={() => setDressed(true)}
           onReady={() => setReady(true)}
           hotspotRef={hotspot}
           makerRef={maker}
+          tagRef={tag}
           screenRef={screen}
           api={api}
         />
@@ -317,6 +344,14 @@ export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang;
             {t.credit.by[1]} ↗
           </span>
         </a>
+
+        {/* the race board and the mining rig answer the pointer with this chip: the prop's name, and what it is showing */}
+        <div ref={tag} className="tag" data-on="0" aria-hidden>
+          <span>
+            <b />
+            <i />
+          </span>
+        </div>
 
         <div className="tools" data-hide={inStory || atGate ? "1" : "0"}>
           {/* the other language, by its own name */}

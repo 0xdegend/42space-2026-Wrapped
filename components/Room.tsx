@@ -19,6 +19,8 @@ import { BW_LOCKUP } from "@/lib/binance-wallet";
 import { boot } from "@/lib/boot";
 import { CREATOR } from "@/lib/creator";
 import type { Copy } from "@/lib/i18n";
+import { TOKENS, type Live } from "@/lib/live";
+import { liveMaterial, makeBlitz, makeRig } from "./RoomLive";
 
 export type Phase = "gate" | "opening" | "hub" | "printing" | "ready" | "inserting" | "docking" | "story" | "undocking" | "ejected" | "returning";
 
@@ -36,6 +38,12 @@ type Props = {
   /** the writing on the sticky note (public/art/note*.png), in the visitor's language */
   noteArt: string;
   passImages: string[];
+  /** the visitor's Blitz wins, for the counter on the race board; null while no ticket is out */
+  blitzWins: number | null;
+  /** 42's last race and this week's Empower, for the race board and the mining rig (null until the feed answers) */
+  live: Live | null;
+  /** the words on the chip that names those two */
+  roomCopy: Copy["room"];
   onTicketClick(): void;
   onPhaseDone(p: Phase): void;
   /** the model is in and dressed */
@@ -45,6 +53,8 @@ type Props = {
   hotspotRef: RefObject<HTMLButtonElement | null>;
   /** the chip that names the maker, shown at the terminal's maker's plate while the pointer is on it */
   makerRef: RefObject<HTMLAnchorElement | null>;
+  /** the chip that names the race board or the mining rig, and says what it is showing, while the pointer is on it */
+  tagRef: RefObject<HTMLDivElement | null>;
   screenRef: RefObject<HTMLDivElement | null>;
   api: RefObject<RoomHandle | null>;
 };
@@ -209,7 +219,8 @@ function glowTexture(inner: string, outer: string) {
   return t;
 }
 
-type Toy = { node: THREE.Object3D; kind: "wobble" | "hop" | "swing" | "bounce" | "flap"; x: number; v: number; hover: boolean; next: number; base: THREE.Vector3; baseQ: THREE.Quaternion; amp: number };
+type Toy = { node: THREE.Object3D; kind: "wobble" | "hop" | "swing" | "bounce" | "flap"; x: number; v: number; hover: boolean; next: number; base: THREE.Vector3; baseQ: THREE.Quaternion; amp: number; once: boolean };
+const AGENT_NAME = { codex: "Codex", claude: "Claude", grok: "Grok" };
 
 // The room's meshes are Draco-packed. Their decoder is asked for as soon as this file runs, beside the room's
 // download; left to the room's loader, it is only fetched once the whole room has arrived.
@@ -218,7 +229,7 @@ type Toy = { node: THREE.Object3D; kind: "wobble" | "hop" | "swing" | "bounce" |
 const draco = new DRACOLoader().setDecoderPath("/draco/");
 if (typeof window !== "undefined") draco.preload();
 
-function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, onPhaseDone, onDressed, onReady, hotspotRef, makerRef, screenRef, api, files }: Props & { files: Files }) {
+function Scene({ phase, ticket, ticketCopy, noteArt, passImages, blitzWins, live, roomCopy, onTicketClick, onPhaseDone, onDressed, onReady, hotspotRef, makerRef, tagRef, screenRef, api, files }: Props & { files: Files }) {
   const { scene: glb } = useGLTF(files.room, false, true, (loader) => loader.setDRACOLoader(draco as never));
   const { camera, size, gl, scene } = useThree();
   const cam = camera as THREE.PerspectiveCamera;
@@ -237,6 +248,8 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
     note: "/art/note.png",
     rang: { name: "", t: 0 }, // the prop that last sounded, and when
     maker: 0, // the maker's chip stays up until then
+    tag: { on: "" as "" | "blitz" | "rig", until: 0, text: "", w: 0 }, // the chip on the race board or the mining rig
+    copy: roomCopy,
     touch: false, // the last press was a finger
     lamp: 0,
     keys: [] as { node: THREE.Object3D; y0: number; x: number; v: number }[],
@@ -315,6 +328,9 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
       } else if (n.startsWith("D_card_")) {
         const i = Number(n.split("_")[2]);
         m.material = new THREE.MeshBasicMaterial({ map: tex(`/art/pass-${i}.jpg`), toneMapped: false });
+      } else if (n.startsWith("D_blitz_") || n.startsWith("D_rig_")) {
+        // the race board's coins, lamps and counter, the mining rig's lights and passes: components/RoomLive.ts
+        m.material = liveMaterial(n, tex);
       } else if (n.startsWith("D_bn_")) {
         // Binance's things (the Wallet block, the tumbler, the cap) are lit live, like the mascot: the bake's orange
         // sun turns brand yellow to tan. The last letter of a part's name names its material.
@@ -367,9 +383,31 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
       .catch(() => {});
   }, [parts]);
 
+  // ---- the two live props: the Blitz race board and the Agentic Mining rig
+  const props = useMemo(() => ({ blitz: makeBlitz(parts, () => family("--font-mono")), rig: makeRig(parts) }), [parts]);
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __wrappedLive?: typeof props }).__wrappedLive = props;
+  }, [props]);
+  useEffect(() => {
+    S.copy = roomCopy;
+    S.tag.text = ""; // written again, in this language
+  }, [roomCopy, S]);
+  useEffect(() => {
+    const now = performance.now() / 1000;
+    props.blitz?.setRace(live?.race ?? null);
+    props.rig?.setEmpowered(live?.empowered ?? null, now);
+  }, [live, props]);
+  useEffect(() => {
+    props.blitz?.setWins(blitzWins, performance.now() / 1000);
+  }, [blitzWins, props]);
+
   // ---- toys: every M_ root answers the pointer with a small, physical move (the bake forbids big turns)
   useEffect(() => {
     const kinds: [RegExp, Toy["kind"], number][] = [
+      // (the board and the rig shiver once when the pointer arrives; what they do next is theirs: RoomLive.ts)
+      [/^M_blitz$/, "bounce", 0.014],
+      [/^M_rig$/, "bounce", 0.03],
+      [/^M_rig_/, "hop", 0.026],
       [/^M_standee_/, "wobble", 0.16],
       [/^M_coin_/, "hop", 0.05],
       [/^M_trophy/, "wobble", 0.12],
@@ -385,7 +423,7 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
     S.keys = [];
     glb.traverse((o) => {
       for (const [re, kind, amp] of kinds)
-        if (re.test(o.name)) S.toys.set(o.name, { node: o, kind, x: 0, v: 0, hover: false, next: 0, base: o.position.clone(), baseQ: o.quaternion.clone(), amp });
+        if (re.test(o.name)) S.toys.set(o.name, { node: o, kind, x: 0, v: 0, hover: false, next: 0, base: o.position.clone(), baseQ: o.quaternion.clone(), amp, once: o.name === "M_blitz" || o.name === "M_rig" });
       if (/^K_/.test(o.name)) S.keys.push({ node: o, y0: o.position.y, x: 0, v: 0 });
     });
     onDressed();
@@ -549,6 +587,12 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
       S.fromSlot = S.printed < 0;
       S.printed = 1;
     }
+    if (phase === "opening") {
+      // the visitor is on the way in: the race board and the mining rig start as the camera settles
+      props.blitz?.arrive(S.t0);
+      props.rig?.arrive(S.t0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, S]);
 
   const lampGlow = useMemo(() => glowTexture("rgba(255,244,214,1)", "rgba(255,214,150,0.55)"), []);
@@ -679,7 +723,7 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
     for (const toy of S.toys.values()) {
       if (toy.hover && now > toy.next) {
         toy.v += toy.kind === "hop" ? 2.6 : 3.2;
-        toy.next = now + (toy.kind === "bounce" ? 0.42 : 0.9);
+        toy.next = toy.once ? Infinity : now + (toy.kind === "bounce" ? 0.42 : 0.9);
       }
       const w = toy.kind === "swing" ? 9 : toy.kind === "bounce" ? 22 : 15;
       const z = toy.kind === "swing" ? 0.12 : 0.22;
@@ -713,6 +757,12 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
       k.v += (-900 * k.x - 30 * k.v) * dt;
       k.x += k.v * dt;
       k.node.position.y = k.y0 + Math.min(0, k.x);
+    }
+    // the race board runs its race and the mining rig its lights, from the moment the visitor comes in (the board's
+    // far end is in the frame beside the docked screen, so it keeps running through the story)
+    if (S.phase !== "gate") {
+      props.blitz?.update(now, dt);
+      props.rig?.update(now);
     }
     // lamp: turns its head to you and switches on
     const lampOn = S.hoverName === "M_lamp_head" ? 1 : 0;
@@ -752,6 +802,38 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
       }
       mk.dataset.on = show ? "1" : "0";
     }
+    const tg = tagRef.current;
+    if (tg) {
+      const over = S.hoverName === "M_blitz" ? "blitz" : S.hoverName.startsWith("M_rig") ? "rig" : "";
+      if (over && !S.touch) {
+        S.tag.on = over;
+        S.tag.until = now + 0.25;
+      }
+      const idle = S.phase === "hub" || S.phase === "printing" || S.phase === "ready" || S.phase === "ejected" || S.phase === "returning";
+      const show = idle && S.tag.on !== "" && now < S.tag.until;
+      if (show) {
+        // its name, and what it is showing: the token that won the race on the board, the agent with the most Points empowered
+        const won = props.blitz?.winner() ?? -1;
+        const lead = props.rig?.lead();
+        const said = S.tag.on === "blitz" ? (won < 0 ? "" : S.copy.blitzWon(TOKENS[won])) : lead ? S.copy.miningLead(AGENT_NAME[lead]) : "";
+        const text = `${S.tag.on}|${said}`;
+        const chip = tg.firstElementChild as HTMLElement;
+        if (text !== S.tag.text) {
+          S.tag.text = text;
+          chip.children[0].textContent = S.tag.on === "blitz" ? S.copy.blitz : S.copy.mining;
+          chip.children[1].textContent = said;
+          S.tag.w = chip.offsetWidth;
+        }
+        parts[S.tag.on === "blitz" ? "M_blitz" : "M_rig"].getWorldPosition(tmp.v);
+        tmp.v.y += S.tag.on === "blitz" ? 0.325 : 0.185;
+        tmp.v.project(cam);
+        // above the prop, and kept inside the window: on a phone the board stands near the left edge
+        const half = S.tag.w / 2 + 8;
+        const x = Math.min(Math.max(((tmp.v.x + 1) / 2) * size.width, half), Math.max(half, size.width - half));
+        tg.style.transform = `translate(${x}px, ${((1 - tmp.v.y) / 2) * size.height}px)`;
+      }
+      tg.dataset.on = show ? "1" : "0";
+    }
     const sc = screenRef.current;
     if (sc) {
       const c = SCREEN.center;
@@ -783,6 +865,19 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
     S.rang = { name, t: now };
     sfx.toy(name);
   };
+  // the race board starts a race; the mining rig charges again, and from its dock the three passes hop in turn
+  const poke = (name: string) => {
+    const now = performance.now() / 1000;
+    if (name === "M_blitz") props.blitz?.poke(now);
+    if (name.startsWith("M_rig")) props.rig?.poke(now);
+    if (name === "M_rig")
+      ["M_rig_codex", "M_rig_claude", "M_rig_grok"].forEach((n, i) =>
+        setTimeout(() => {
+          const blade = S.toys.get(n);
+          if (blade) blade.v += 3;
+        }, 90 + i * 110),
+      );
+  };
   const setHover = (name: string) => {
     if (S.hoverName === name) return;
     const old = S.toys.get(S.hoverName);
@@ -798,6 +893,7 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
         const ant = S.toys.get("M_antenna");
         if (ant) ant.v += 5;
       }
+      poke(name);
     }
     const clickable = name === "D_ticket" && (S.phase === "ready" || S.phase === "ejected");
     document.body.style.cursor = clickable || (name && name !== "D_ticket") ? "pointer" : "";
@@ -816,8 +912,11 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, onTicketClick, 
     }
     const toy = S.toys.get(name);
     if (toy) {
-      toy.v += 4;
+      toy.v += toy.once ? 2.4 : 4;
       ring(name);
+      poke(name);
+      // a finger has no hover: its tap puts the chip up for a while
+      if (S.touch && (name === "M_blitz" || name.startsWith("M_rig"))) S.tag = { ...S.tag, on: name === "M_blitz" ? "blitz" : "rig", until: performance.now() / 1000 + 3.5 };
     }
     if (name === "M_lamp_head") setHover(S.hoverName === name && (e.nativeEvent as PointerEvent).pointerType === "touch" ? "" : name);
   };

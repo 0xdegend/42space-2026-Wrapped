@@ -50,6 +50,7 @@ const PROPS: [RegExp, Sound][] = [
   [/^M_tumbler/, "tumbler"],
   [/^M_cap/, "cap"],
   [/^M_note/, "note"],
+  [/^M_rig_/, "card"],
   [/^mascot/, "mascot"],
 ];
 
@@ -302,6 +303,27 @@ export const sfx = {
     if (!fromSlot) return;
     play("slot_out", { gain: 0.7 });
     play("fly", { at: 0.18 });
+  },
+  /** the Blitz board's start lamps: ready, set, and a higher, longer go */
+  raceLamp(i: number) {
+    tone(i < 2 ? 494 : 988, i < 2 ? 0.1 : 0.3, { type: "square", gain: 0.02 });
+  },
+  /** its coins roll down their rails for `dur` seconds */
+  raceRoll(dur: number) {
+    noise(dur, { gain: 0.014, from: 420, to: 1400, q: 1.1 });
+  },
+  /** a coin reaches the post */
+  raceStop() {
+    play("coin", { gain: 0.6 });
+  },
+  /** and the first coin there has won */
+  raceWin() {
+    play("coin", { gain: 0.8 });
+    [784, 1175, 1568].forEach((f, i) => tone(f, i < 2 ? 0.11 : 0.3, { type: "triangle", gain: 0.05, at: 0.04 + i * 0.09 }));
+  },
+  /** the mining rig charges: a short run up */
+  rig() {
+    [392, 523, 659, 784].forEach((f, i) => tone(f, 0.11, { type: "triangle", gain: 0.03, at: i * 0.065 }));
   },
   /** a prop answers the pointer: `name` is its root in the room (M_coin_btc, M_lamp_head, mascot...) */
   toy(name: string) {

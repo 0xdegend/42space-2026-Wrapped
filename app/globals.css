@@ -1515,6 +1515,58 @@ dd {
   font-weight: 600;
   color: var(--gold);
 }
+/* the Blitz race board and the Agentic Mining rig: the chip that names the one under the pointer and says what it
+   is showing (components/Room.tsx places it and writes it) */
+.tag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  color: var(--text);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.tag[data-on="1"] {
+  opacity: 1;
+}
+.tag span {
+  position: absolute;
+  left: 0;
+  bottom: 6px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: rgba(18, 9, 23, 0.86);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.tag b {
+  font-weight: 600;
+  color: var(--gold);
+}
+.tag i {
+  font-style: normal;
+}
+.tag i:not(:empty)::before {
+  content: " · ";
+  white-space: pre;
+}
+@media (max-width: 560px) {
+  /* on a phone the name stands over what it says, so the chip stays inside the screen */
+  .tag span {
+    text-align: center;
+    border-radius: 16px;
+  }
+  .tag i {
+    display: block;
+  }
+  .tag i:not(:empty)::before {
+    content: none;
+  }
+}
 .hotspot .tip[data-up="1"] {
   top: -78px;
 }

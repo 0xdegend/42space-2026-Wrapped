@@ -137,6 +137,13 @@ const en = {
     copied: "Address copied",
     qr: "The address as a QR code",
   },
+  // the chip on the booth's two live props: the name, then what the prop is showing
+  room: {
+    blitz: "Blitz",
+    blitzWon: (token: string) => `${token} won the last race`,
+    mining: "Agentic Mining",
+    miningLead: (agent: string) => `${agent} is the most empowered this week`,
+  },
   badge: {
     champ: "Daily Blitz Champ",
     second: "Daily Blitz, second",
@@ -266,6 +273,12 @@ const zh: Copy = {
     copy: "复制地址",
     copied: "地址已复制",
     qr: "地址二维码",
+  },
+  room: {
+    blitz: "Blitz",
+    blitzWon: (token) => `上一场 ${token} 获胜`,
+    mining: "Agentic Mining",
+    miningLead: (agent) => `本周 ${agent} 获得的助力最多`,
   },
   badge: {
     champ: "每日 Blitz 冠军",
