@@ -15,6 +15,16 @@ import { useLang } from "./Lang";
 const usd = (n: number, d = 2) => `${n < 0 ? "−" : ""}$${nf(Math.abs(n), d)}`;
 const img = (u: string | null | undefined) => (u ? `/api/img?u=${encodeURIComponent(u)}` : null);
 
+/** One of 42's pictures. If there is none, or it does not arrive, its place gets `none`: by default the plain tile
+ *  of a market without art, never the browser's broken-picture mark. */
+function Art({ src, alt = "", none = <span className="ph" /> }: { src: string | null | undefined; alt?: string; none?: ReactNode }) {
+  const [lost, setLost] = useState<string | null>(null);
+  const url = img(src);
+  if (!url || lost === url) return <>{none}</>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt={alt} onError={() => setLost(url)} />;
+}
+
 /** A number that starts as a smear part-way up and counts into place. */
 function Count({ to, d = 0, prefix = "", suffix = "", run, dur = 1300, from = 0.55 }: { to: number; d?: number; prefix?: string; suffix?: string; run: boolean; dur?: number; from?: number }) {
   const [v, setV] = useState(to * from);
@@ -49,11 +59,12 @@ function Count({ to, d = 0, prefix = "", suffix = "", run, dur = 1300, from = 0.
 }
 
 function Tile({ src, x, y, s = 1, r = 0, delay = 0 }: { src: string | null; x: number; y: number; s?: number; r?: number; delay?: number }) {
-  if (!src) return null;
+  const [lost, setLost] = useState(false); // a picture that does not arrive leaves no tile
+  if (!src || lost) return null;
   return (
     <span className="tile" style={{ left: `${x}%`, top: `${y}%`, "--s": s, "--r": `${r}deg`, "--d": `${delay}ms` } as CSSProperties}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" draggable={false} />
+      <img src={src} alt="" draggable={false} onError={() => setLost(true)} />
     </span>
   );
 }
@@ -204,8 +215,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
             <ol className="rows">
               {data.topMarkets.map((m, k) => (
                 <li key={m.title} style={{ "--d": `${120 + k * 90}ms` } as CSSProperties}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {m.image ? <img src={img(m.image)!} alt="" /> : <span className="ph" />}
+                  <Art src={m.image} />
                   <span className="t">{m.title}</span>
                   <span className="n">{t.card.count(m.count, m.unit)}</span>
                 </li>
@@ -268,8 +278,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
                 <div className="call" data-dir={dir} key={dir} style={{ "--d": `${100 + k * 140}ms` } as CSSProperties}>
                   <h3>{label}</h3>
                   <div className="card">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {c.image ? <img src={img(c.image)!} alt="" /> : <span className="ph" />}
+                    <Art src={c.image} />
                     <div>
                       <span className="t">{c.title}</span>
                       <span className="o">{c.outcome}</span>
@@ -370,8 +379,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
             <div className="fan" data-n={data.passes.length} data-on={on ? "1" : "0"}>
               {data.passes.map((p, k) => (
                 <span className="pass" key={p.agent + p.tokenId} style={{ "--k": k - (data.passes.length - 1) / 2, "--d": `${k * 130}ms` } as CSSProperties}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={img(p.image)!} alt={p.name} />
+                  <Art src={p.image} alt={p.name} none={null} />
                 </span>
               ))}
             </div>
@@ -403,8 +411,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className="prop trophy" src="/art/card/trophy.webp" alt="" draggable={false} />
               <p className="who">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {data.avatar ? <img src={img(data.avatar)!} alt="" /> : null}
+                <Art src={data.avatar} none={null} />
                 <span>{t.card.owner(cardName(data))}</span>
               </p>
               <h2 className="mark">
@@ -433,8 +440,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
                   <ol>
                     {data.topMarkets.map((m) => (
                       <li key={m.title}>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        {m.image ? <img src={img(m.image)!} alt="" /> : <span className="ph" />}
+                        <Art src={m.image} />
                         <span className="t">{m.title}</span>
                         <span className="n">{t.card.count(m.count, m.unit)}</span>
                       </li>

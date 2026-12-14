@@ -8,6 +8,7 @@ import { getWrapped, type Wrapped } from "@/lib/wrapped";
 import { cardFacts, cardName, clip, nf, shownBadges } from "@/lib/card";
 import { COPY, isLang, widthOf } from "@/lib/i18n";
 import { SCRAWL_PATH } from "@/lib/scrawl";
+import { fetchPicture } from "@/lib/picture";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -52,9 +53,9 @@ async function remote(u: string | null, px: number): Promise<string | null> {
   try {
     const target = new URL(u);
     if (target.protocol !== "https:" || !HOSTS.has(target.hostname)) return null;
-    const r = await fetch(target, { signal: AbortSignal.timeout(9000), cache: "no-store" });
-    const type = (r.headers.get("content-type") ?? "").split(";")[0];
-    if (!r.ok || !type.startsWith("image/")) return null;
+    const r = await fetchPicture(target);
+    const type = (r?.headers.get("content-type") ?? "").split(";")[0];
+    if (!r || !r.ok || !type.startsWith("image/")) return null;
     const buf = await r.arrayBuffer();
     const sh = await sharp;
     let out: string | null = null;
