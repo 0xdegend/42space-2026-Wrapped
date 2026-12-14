@@ -232,6 +232,11 @@ Next 16, React 19, three + react-three-fiber. `npm run dev` serves it on port 34
 - `components/Room.tsx`: the baked scene, camera rig, ticket, toys, mascot, DOM anchors.
 - `components/RoomLive.ts`: the Blitz board's race and the mining rig's lights (above). `lib/live.ts` +
   `app/api/live`: what they show, from 42's public feeds.
+- **No SVG on a 3D part.** The coins on the rack and on the Blitz board wear `public/art/coin-*.png` (512 px,
+  rendered from the SVGs of the same name, which the gate and the story still use on the page). Safari's
+  engine, which every iPhone browser runs on, draws an SVG into a texture at the size the page last showed it:
+  the logo landed thumbnail-sized in a corner of the texture and the coins looked blank (found on an iPhone,
+  14 Dec 2026; Chrome was fine). Render the PNGs again if a logo changes.
 - `components/Story.tsx`: the screens on the glass. `app/globals.css` holds all styling.
 - `components/Gate.tsx`: the gate (above). `components/Lang.tsx`: the visitor's language, for everything under
   the stage. `lib/i18n.ts`: the words. `lib/boot.ts`: the room's downloads. `lib/prefs.ts`: the two cookies.
@@ -349,9 +354,9 @@ in order; `window.__wrappedFilm` is the window film's video element (the loop po
 `.rig.poke(...)` a charge).
 
 ## Not done yet
-The two live props (14 Dec 2026): their sounds have not been judged by ear, they have not been tried on a real
-phone, and `/api/live` has not been checked on the deployed site. The announcement film's copy of the booth does
-not have them.
+The two live props (14 Dec 2026): their sounds have not been judged by ear, and `/api/live` has not been
+checked on the deployed site. The coins' logos have been checked in Safari's engine on a Mac, not yet again on
+the iPhone that showed them missing.
 A read of the Chinese by a native speaker (now also the credit, the tip panel and the two props' chips). The tip's copy button and QR
 code have not been tried in the Binance Wallet browser or scanned with a real phone. A smaller room file for phones (the 5.9 MB file is what a phone
 waits for at the gate: about 8 s on fast 4G). The terminal on the share card still wears the English sticky

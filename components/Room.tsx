@@ -340,7 +340,9 @@ function Scene({ phase, ticket, ticketCopy, noteArt, passImages, blitzWins, live
         m.material = new THREE.MeshBasicMaterial({ map: tex("/art/note.png"), transparent: true, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
       } else if (n.startsWith("D_coin_")) {
         const who = n.split("_")[2];
-        m.material = new THREE.MeshBasicMaterial({ map: tex(`/art/coin-${who}.svg`), transparent: true, toneMapped: false, depthWrite: false });
+        // (the PNG, not the gate's SVG: Safari draws an SVG into a texture at the size the page last showed it,
+        // so the mark came out thumbnail-sized in a corner and the coin looked blank)
+        m.material = new THREE.MeshBasicMaterial({ map: tex(`/art/coin-${who}.png`), transparent: true, toneMapped: false, depthWrite: false });
       }
     });
     // The maker's plate on the terminal's chin: its lettering on a clear sheet over the baked plate (drawn below, once

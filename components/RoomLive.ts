@@ -44,7 +44,8 @@ export function liveMaterial(name: string, tex: (url: string) => THREE.Texture):
       const c = new THREE.Color(LAMP[Number(who.slice(4))]);
       return new THREE.MeshStandardMaterial({ color: c.clone().multiplyScalar(0.14), emissive: c, emissiveIntensity: 0, roughness: 0.3, metalness: 0 });
     }
-    if (what === "mark") return new THREE.MeshBasicMaterial({ map: tex(`/art/coin-${who}.svg`), transparent: true, toneMapped: false, depthWrite: false });
+    // (a PNG, as on the coin rack: Safari cannot be trusted with an SVG in a texture)
+    if (what === "mark") return new THREE.MeshBasicMaterial({ map: tex(`/art/coin-${who}.png`), transparent: true, toneMapped: false, depthWrite: false });
     // the coin's rim, lit live like the ticket: it travels, so it cannot wear a bake
     return new THREE.MeshPhysicalMaterial({ color: COIN[who] ?? "#888888", roughness: 0.34, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.12, specularIntensity: 0.5 });
   }
