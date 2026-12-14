@@ -286,7 +286,7 @@ export default function Experience({ lang: lang0, sound: sound0 }: { lang: Lang;
   const inStory = phase === "docking" || phase === "story" || phase === "inserting";
   const showForm = phase === "hub" || phase === "printing" || phase === "ready" || phase === "ejected" || phase === "returning";
   const ticketOut = phase === "ready" || phase === "ejected";
-  const passImages = useMemo(() => (data?.passes ?? []).map((p) => `/api/img?u=${encodeURIComponent(p.image)}`), [data]);
+  const passImages = useMemo(() => (data?.passes ?? []).map((p) => `/api/img?u=${encodeURIComponent(p.image)}&w=640`), [data]);
   const lang_ = useMemo(() => ({ lang, t }), [lang, t]);
   const soundOn = sound === true;
 

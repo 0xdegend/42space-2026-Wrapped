@@ -58,6 +58,31 @@ async function around(target: URL): Promise<Response | null> {
   return null;
 }
 
+// sharp ships with Next for its own image work; without it a picture goes on as 42 sent it.
+const sharp = import("sharp").then(
+  (m) => m.default,
+  () => null,
+);
+
+/** The widths a picture can be asked for, in pixels. A short list, so a picture has few copies in the caches. */
+export const WIDTHS = [128, 256, 384, 640];
+
+/** The picture no wider than `width`, as WebP: 42 keeps market art as PNGs of up to 2.7 MB, shown here as thumbnails.
+ *  Null when it should go on as it came: no sharp, a vector, an animation, or a copy that came out no smaller. */
+export async function shrink(bytes: ArrayBuffer, type: string, width: number): Promise<Buffer | null> {
+  if (type === "image/svg+xml") return null;
+  const sh = await sharp;
+  if (!sh) return null;
+  try {
+    const pic = sh(Buffer.from(bytes));
+    if (((await pic.metadata()).pages ?? 1) > 1) return null;
+    const out = await pic.rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 84 }).toBuffer();
+    return out.byteLength < bytes.byteLength ? out : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The picture's response, or null if neither way reached the host. The caller checks its status and type. */
 export async function fetchPicture(target: URL): Promise<Response | null> {
   const host = target.hostname;

@@ -13,13 +13,15 @@ import { CREATOR, TIP } from "@/lib/creator";
 import { useLang } from "./Lang";
 
 const usd = (n: number, d = 2) => `${n < 0 ? "−" : ""}$${nf(Math.abs(n), d)}`;
-const img = (u: string | null | undefined) => (u ? `/api/img?u=${encodeURIComponent(u)}` : null);
+// (w: no wider than this many pixels, one of WIDTHS in lib/picture.ts. Market art and avatars are shown as tiles and
+// thumbnails; a pass fills a card, at the width the room asks for its copy, so the two share a place in the caches)
+const img = (u: string | null | undefined, w = 384) => (u ? `/api/img?u=${encodeURIComponent(u)}&w=${w}` : null);
 
 /** One of 42's pictures. If there is none, or it does not arrive, its place gets `none`: by default the plain tile
  *  of a market without art, never the browser's broken-picture mark. */
-function Art({ src, alt = "", none = <span className="ph" /> }: { src: string | null | undefined; alt?: string; none?: ReactNode }) {
+function Art({ src, alt = "", none = <span className="ph" />, w }: { src: string | null | undefined; alt?: string; none?: ReactNode; w?: number }) {
   const [lost, setLost] = useState<string | null>(null);
-  const url = img(src);
+  const url = img(src, w);
   if (!url || lost === url) return <>{none}</>;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={url} alt={alt} onError={() => setLost(url)} />;
@@ -379,7 +381,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
             <div className="fan" data-n={data.passes.length} data-on={on ? "1" : "0"}>
               {data.passes.map((p, k) => (
                 <span className="pass" key={p.agent + p.tokenId} style={{ "--k": k - (data.passes.length - 1) / 2, "--d": `${k * 130}ms` } as CSSProperties}>
-                  <Art src={p.image} alt={p.name} none={null} />
+                  <Art src={p.image} alt={p.name} none={null} w={640} />
                 </span>
               ))}
             </div>

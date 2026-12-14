@@ -247,7 +247,8 @@ Next 16, React 19, three + react-three-fiber. `npm run dev` serves it on port 34
   crawlers obey robots rules that often shut `/api` out. It uses `sharp` when it is installed (it ships with
   Next) to thumbnail 42's pictures and send a JPEG of about 230 kB; without it the card is a 1.1 MB PNG.
 - `lib/wrapped.ts` + `app/api/wrapped/[address]`: one wallet's year from 42's public API (server side: their
-  API sends no CORS headers). `app/api/img` proxies 42's images for WebGL textures.
+  API sends no CORS headers). `app/api/img` passes 42's pictures on, made small (Data notes): the room needs
+  them from this site's own address to use them as WebGL textures.
 - `lib/sfx.ts`: the sound. Everything that moves has a recorded effect (36 takes in `public/sfx`, 320 kB,
   made with ElevenLabs' sound-effects model by `scripts/sfx_el.py`, which trims and levels them and writes
   `lib/sfx-data.ts`; raw downloads are kept in `scripts/el-raw` so a re-run costs nothing; the key is read
@@ -326,6 +327,23 @@ Wrapped, and a tip the creator feature"). One file holds who and where: `lib/cre
   addresses a second resolver (1.1.1.1, 9.9.9.9) gives for the same host; a host that needed that is asked that
   way first for five minutes. In the story a picture that still does not arrive leaves the plain tile (`Art`,
   `Tile` in `components/Story.tsx`), never the browser's broken-picture mark.
+- **42's pictures are sent small** (14 Dec 2026; Seyi: cache the pictures, not the numbers). 42 keeps them as it
+  got them: market art as PNGs of up to 2.7 MB, each pass as a 600 x 900 PNG of about 650 kB, and the story shows
+  them as thumbnails, tiles and cards. `app/api/img?u=<address>&w=<width>` now sends the picture no wider than
+  `w` as WebP (`shrink` in `lib/picture.ts`, with the `sharp` that ships with Next; the widths are a short list,
+  `WIDTHS`). The story asks for market art and avatars at 384 and for passes at 640, the width the room asks for
+  its wall cards, so the two are one place in the caches. For the wallet 0x2946 a first visit took 4.7 MB of
+  42's pictures and now takes 0.28 MB (7 pictures, measured in Chrome with its cache on). Without `w`, or with a
+  width that is not on the list, the picture goes on as 42 sent it; so does a vector, an animation, or anything
+  `sharp` cannot make smaller. A picture is taken in whole before it is made smaller, so one cut short on the way
+  is an error (and the story's plain tile), never half a picture.
+- **How long a picture is kept.** A picture 42 uploaded has a name used once (a timestamp and a random tail), so a
+  browser and Vercel's network keep it for a year. A pass's picture is an address by token, which 42 could
+  redraw: a day, then the old copy is shown while a new one is fetched. The numbers are not kept any longer than
+  before (ten minutes in the server's memory, five in the browser): his call.
+- Tried and taken back: marking the story's pictures `crossOrigin` so the page and the room would share one
+  download. With the browser's cache on they already do (the second request moves no bytes), and sharing one
+  picture between the page and a texture is how Safari lost the coins' logos.
 - Year rank, volume, trades, result: `market-data/leaderboard?from&to&sort_by&user`.
 - Closed positions come 50 a page whatever limit is asked; capped at 120 pages (6,000 positions).
 - Wallets with more than 6,000 feed events skip active days and favourites-by-trades (`partial: true`).
