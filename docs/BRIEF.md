@@ -311,6 +311,14 @@ Wrapped, and a tip the creator feature"). One file holds who and where: `lib/cre
 - Chinese: 作者：@0xdegend, 打赏作者.
 
 ## Data notes
+- **42's pictures** (market art, pass art, avatars) are fetched by the server through `lib/picture.ts`, for
+  `app/api/img` and the share card. 42 keeps them behind Amazon's CDN, and the place that answers depends on the
+  resolver of the network the server is on. On 14 Dec 2026 the place a Nigerian network was sent to could not be
+  reached at all, while every other answered in a second (the live site, on Vercel, was untouched; the dev server
+  showed broken pictures). So a picture is asked for the plain way first, for five seconds, and then at the
+  addresses a second resolver (1.1.1.1, 9.9.9.9) gives for the same host; a host that needed that is asked that
+  way first for five minutes. In the story a picture that still does not arrive leaves the plain tile (`Art`,
+  `Tile` in `components/Story.tsx`), never the browser's broken-picture mark.
 - Year rank, volume, trades, result: `market-data/leaderboard?from&to&sort_by&user`.
 - Closed positions come 50 a page whatever limit is asked; capped at 120 pages (6,000 positions).
 - Wallets with more than 6,000 feed events skip active days and favourites-by-trades (`partial: true`).
