@@ -241,11 +241,14 @@ Wrapped, and a tip the creator feature"). One file holds who and where: `lib/cre
 - **In the wallet panel**, beside "Nothing to connect or sign": "Created by @0xdegend", a plain link. This is the
   one a phone visitor reads.
 - **On the last screen** ("Part of something bigger"), under the numbers: the same credit, and "Tip the creator".
-- **The tip** opens a panel over the last screen: the address in full (set in fours so it can be checked against a
-  wallet), Copy address, and a QR code of the bare address. The visitor sends from their own wallet. The page does
-  not connect to a wallet and asks for no signature, which keeps the wallet panel's promise true. The address is a
-  plain account (no contract code on BNB Chain, Ethereum or Base when checked), so any EVM network reaches it.
-  The panel sits over the glass's scan lines so that nothing crosses the code.
+- **The tip** opens a panel over the last screen: the QR code of the bare address, one line that says who the tip
+  goes to, the address whole on one line (as a wallet shows it; one click selects all of it), and Copy address.
+  Nothing else: Seyi had the address set plainly, not in groups, and the small print taken out (a warning about
+  lookalike addresses and a line on networks). The visitor sends from their own wallet. The page does not connect
+  to a wallet and asks for no signature, which keeps the wallet panel's promise true. The address is a plain
+  account (no contract code on BNB Chain, Ethereum or Base when checked), so any EVM network reaches it; the panel
+  does not say so. The panel sits over the glass's scan lines so that nothing crosses the code. The address fits
+  on one line from a 360 px phone (11 px type) up; a narrower screen breaks it into two even lines.
 - **The QR code** is a file, `public/art/tip-qr.svg`, made by `scripts/tip_qr.py` from the address in
   `lib/creator.ts` (no packages; run it again if the address changes). Checked two ways: its modules match the
   `qrcode` package's for all eight masks, and the code decodes to the address from screenshots of the panel on
