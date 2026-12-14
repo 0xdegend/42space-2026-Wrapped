@@ -1054,7 +1054,8 @@ dd {
   text-align: left;
 }
 .s-global dd {
-  font-size: 2.3em;
+  /* a tile is about 36cqw of figures wide, and a figure about half an em */
+  font-size: min(2.3em, calc(66cqw / var(--len, 6)));
   color: var(--tone);
 }
 /* the end credit under the numbers: who made this, and the tip (lib/creator.ts) */

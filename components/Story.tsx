@@ -488,7 +488,8 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
             <br />
             {st.bigger[1]}
           </h2>
-          <dl>
+          {/* (the four figures share one size, set by the longest: on a phone the Points total ran out of its tile) */}
+          <dl style={{ "--len": Math.max(...[data.global.traders, data.global.blitzPlayers, data.global.passes, data.global.points].map((v) => nf(v).length)) } as CSSProperties}>
             <div><dd><Count to={data.global.traders} run={on} /></dd><dt>{st.gTraders(data.year)}</dt></div>
             <div><dd><Count to={data.global.blitzPlayers} run={on} /></dd><dt>{st.gRacers}</dt></div>
             <div><dd><Count to={data.global.passes} run={on} /></dd><dt>{st.gPasses}</dt></div>

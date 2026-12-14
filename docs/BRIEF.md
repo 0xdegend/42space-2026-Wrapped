@@ -309,8 +309,10 @@ Wrapped, and a tip the creator feature"). One file holds who and where: `lib/cre
   `lib/creator.ts` (no packages; run it again if the address changes). Checked two ways: its modules match the
   `qrcode` package's for all eight masks, and the code decodes to the address from screenshots of the panel on
   desktop and phone.
-- **The switch.** `NEXT_PUBLIC_TIP=off` in the environment when the app is built hides the tip button and the panel
-  everywhere; the credit stays. Checked on a production build.
+- **The switch: the tip is put away for now** (Seyi, 14 Dec 2026, before showing the site to the 42 team: "remove
+  the tip the creator button at the back for now"). The button and the panel are not on the page; the credit
+  stays. Everything above about the tip is still in the code: `NEXT_PUBLIC_TIP=on` in the environment when the
+  app is built (Vercel's settings, or `.env.local`) brings it back.
 - **Keyboard.** A link or button on a screen now answers Enter and Space itself (before, Enter anywhere meant
   NEXT). In the tip panel Tab moves between its two buttons and Esc closes the panel, not the story.
 - Chinese: 作者：@0xdegend, 打赏作者.
