@@ -36,7 +36,9 @@ export type Wrapped = {
   blitz: { races: number; wins: number; losses: number; bestStreak: number; pnl: number; rank: number | null; players: number } | null;
   badges: Badge[];
   passes: Pass[];
-  points: { points: number; rank: number | null; holders: number } | null;
+  /** `points` is the whole: the wallet's own (as 42's board shows it) plus what its Agentic Passes hold. The board's
+   * rank is for the wallet's own Points. */
+  points: { points: number; wallet: number; passes: number; passCount: number; rank: number | null; holders: number } | null;
   global: { traders: number; blitzPlayers: number; passes: number; points: number };
   partial: boolean;
 };
@@ -94,6 +96,77 @@ async function getGlobal(): Promise<Wrapped["global"]> {
   return value;
 }
 
+// ---- Points held in Agentic Passes. Empowering moves a wallet's Points into a pass, so a holder's Points are the
+// board's figure plus what the passes hold (start Points, agent pool, empowered, rank rewards). The board moves only at
+// the weekly snapshot, while a pass takes Empower as it happens: this week's Empower is taken back off each pass (42's
+// NFT ranking lists it, top 300), so both halves read as of the same snapshot and nothing is counted twice.
+const RANKING = "https://points.42.space/leaderboard";
+type WeekEmpower = { week: number; empowered: Map<string, number> };
+let weekCache: { at: number; value: WeekEmpower | null } | null = null;
+async function getWeekEmpower(): Promise<WeekEmpower | null> {
+  if (weekCache && Date.now() - weekCache.at < (weekCache.value ? 900_000 : 60_000)) return weekCache.value;
+  let value: WeekEmpower | null = null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(RANKING, { signal: ctl.signal, cache: "no-store" });
+    if (r.ok) {
+      // the page has no JSON of its own: its data streams in self.__next_f.push([1,"..."]) strings
+      const html = await r.text();
+      let flight = "";
+      for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) flight += JSON.parse(m[1]);
+      for (let at = flight.indexOf('"current":{"week":'); at >= 0 && !value; at = flight.indexOf('"current":{"week":', at + 1)) {
+        const start = flight.indexOf("{", at);
+        let depth = 0;
+        let end = start;
+        for (; end < flight.length; end++) {
+          if (flight[end] === "{") depth++;
+          else if (flight[end] === "}" && --depth === 0) break;
+        }
+        try {
+          const cur = JSON.parse(flight.slice(start, end + 1));
+          if (Number.isInteger(cur.week) && Array.isArray(cur.rows))
+            value = { week: cur.week, empowered: new Map(cur.rows.map((x: any) => [String(x.passId), num(x.empowered)])) };
+        } catch {
+          // not the ranking: look further
+        }
+      }
+    }
+  } catch {
+    // the board's figure alone (see getPassPoints)
+  } finally {
+    clearTimeout(timer);
+  }
+  weekCache = { at: Date.now(), value };
+  return value;
+}
+
+/** What a wallet's passes hold as of the board's snapshot; null when that cannot be read for certain. */
+async function getPassPoints(a: string, first: any, snapshotId: unknown): Promise<{ points: number; count: number } | null> {
+  const owned: any[] = [...(first?.data ?? [])];
+  let next: string = first?.next ?? "";
+  for (let i = 0; next && i < 40; i++) {
+    const pg = await getJson(`${REST}/mining/nfts?owner=${a}&limit=50&cursor=${encodeURIComponent(next)}`);
+    if (!pg?.data) return null;
+    owned.push(...pg.data);
+    next = pg.next ?? "";
+  }
+  if (next) return null;
+  if (!owned.length) return { points: 0, count: 0 };
+  const ids = owned.map((n) => `${n.agent}-${n.tokenId}`);
+  const [week, ...pages] = await Promise.all([
+    getWeekEmpower(),
+    ...Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => getJson(`${SITE}/api/mining/points/units?ids=${ids.slice(i * 100, i * 100 + 100).join(",")}`)),
+  ]);
+  if (pages.some((p) => !p?.unitsLive || p.degraded || !Array.isArray(p.units))) return null;
+  const snap = pages[0].snapshot;
+  // the passes and the board at the same snapshot, and the ranking's week the one running after it
+  if (!week || !snap || String(snap.id) !== String(snapshotId) || week.week !== snap.latestWeek + 1) return null;
+  let points = 0;
+  for (const p of pages) for (const u of p.units) points += num(u.points) - (week.empowered.get(u.id) ?? 0);
+  return { points: Math.max(0, points), count: owned.length };
+}
+
 // a Blitz race is its own market, named "<A> vs <B> vs <C> <Mon> <day> <hh:mm:ss> UTC": fold each matchup into one line
 const RACE = /^(.+\bvs\b.+?)\s+[A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th) \d{2}:\d{2}:\d{2} UTC$/;
 const marketKey = (title: string) => {
@@ -122,6 +195,7 @@ export async function getWrapped(addressRaw: string): Promise<Wrapped> {
 
   const row = byVol?.data?.[0];
   const events = num(actHead?.pagination?.totalResults);
+  const inPasses = getPassPoints(a, nfts, pts?.snapshotId);
   let partial = false;
 
   // closed positions: best and worst call, favourite markets
@@ -220,6 +294,8 @@ export async function getWrapped(addressRaw: string): Promise<Wrapped> {
 
   const b = blitzRow?.data?.[0];
   const p = pts?.data?.[0];
+  const held = await inPasses;
+  const wallet = p ? num(p.points) : 0;
   const value: Wrapped = {
     address: a,
     name: profile?.display_name || null,
@@ -247,7 +323,10 @@ export async function getWrapped(addressRaw: string): Promise<Wrapped> {
       : null,
     badges: (profile?.badges ?? []).map((x: any) => ({ code: x.code, category: x.category, tier: x.tier, count: num(x.count), date: x.latest_award_date ?? null })),
     passes,
-    points: p ? { points: num(p.points), rank: num(p.rank) || null, holders: num(pts?.totalTraders) } : null,
+    points:
+      p || (held?.points ?? 0) >= 1
+        ? { points: wallet + (held?.points ?? 0), wallet, passes: held?.points ?? 0, passCount: held?.count ?? 0, rank: num(p?.rank) || null, holders: num(pts?.totalTraders) }
+        : null,
     global,
     partial,
   };

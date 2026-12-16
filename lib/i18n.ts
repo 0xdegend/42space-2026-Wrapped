@@ -82,6 +82,9 @@ const en = {
     points: "POINTS",
     pointsRank: (rank: string, holders: string, pct: string) => `#${rank} of ${holders} on the 42 Points board. Top ${pct}%.`,
     pointsNoRank: "42 Points, on the board with every other trader.",
+    /** where the Points sit, when Agentic Passes hold some (the board's rank is for the wallet's own) */
+    pointsSplit: (wallet: string | null, passes: string, n: number) =>
+      wallet ? `${wallet} in your wallet, ${passes} in your ${n === 1 ? "Agentic Pass" : `${n} Agentic Passes`}.` : `All held in your ${n === 1 ? "Agentic Pass" : `${n} Agentic Passes`}.`,
     laps: ["YOU PUT IN", "THE LAPS"],
     lapsSub: "What a year on 42 adds up to.",
     trades: "Trades",
@@ -221,6 +224,8 @@ const zh: Copy = {
     points: "积分",
     pointsRank: (rank, holders, pct) => `在 42 积分榜的 ${holders} 人中排第 ${rank}，前 ${pct}%。`,
     pointsNoRank: "42 积分，和所有交易者一起上榜。",
+    pointsSplit: (wallet, passes, n) =>
+      wallet ? `钱包里 ${wallet}，${n === 1 ? "通行证" : `${n} 张通行证`}里 ${passes}。` : `全部存在${n === 1 ? "通行证" : ` ${n} 张通行证`}里。`,
     laps: ["这一年", "你没少跑"],
     lapsSub: "在 42 的一年，加起来是这些。",
     trades: "交易笔数",

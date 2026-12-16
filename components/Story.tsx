@@ -8,7 +8,7 @@ import type { Wrapped } from "@/lib/wrapped";
 import { easeOutExpo } from "@/lib/ease";
 import { SCRAWL_PATH } from "@/lib/scrawl";
 import { sfx } from "@/lib/sfx";
-import { cardFacts, cardName, hasPoints, inProfit, nf, short, shownBadges, type ShownBadge } from "@/lib/card";
+import { cardFacts, cardName, hasPoints, inProfit, nf, pointsRank, short, shownBadges, type ShownBadge } from "@/lib/card";
 import { CREATOR, TIP } from "@/lib/creator";
 import { useLang } from "./Lang";
 
@@ -324,9 +324,12 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
               <Count to={pt.points} run={on} /> <span className="unit">{st.points}</span>
             </p>
             <p className="sub">
-              {pt.rank && pt.holders
-                ? st.pointsRank(nf(pt.rank), nf(pt.holders), Math.max(0.1, (pt.rank / pt.holders) * 100).toFixed(1))
-                : st.pointsNoRank}
+              {/* (the two parts are cut to whole Points so that they add up to the total shown) */}
+              {pt.passes >= 1
+                ? st.pointsSplit(Math.round(pt.wallet) >= 1 ? nf(pt.wallet) : null, nf(Math.round(pt.points) - Math.round(pt.wallet)), pt.passCount)
+                : pt.rank && pt.holders
+                  ? st.pointsRank(nf(pt.rank), nf(pt.holders), Math.max(0.1, (pt.rank / pt.holders) * 100).toFixed(1))
+                  : st.pointsNoRank}
             </p>
           </div>
         ),
@@ -334,7 +337,7 @@ export default function Story({ data, power, onExit, origin }: { data: Wrapped |
     }
     // the third line of the next screen: Points, unless they have just had a screen of their own
     const third = !pointsScreen
-      ? { v: data.points?.points ?? 0, k: st.pointsRow(data.points?.rank ? nf(data.points.rank) : null) }
+      ? { v: data.points?.points ?? 0, k: st.pointsRow(pointsRank(data) ? nf(pointsRank(data)!) : null) }
       : data.activeDays
         ? { v: data.activeDays, k: st.daysTraded(data.activeDays) }
         : data.blitz

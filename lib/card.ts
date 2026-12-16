@@ -14,6 +14,8 @@ export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 export const cardName = (d: Wrapped) => (d.name ? d.name.toUpperCase() : `0x${d.address.slice(2, 6).toUpperCase()}…${d.address.slice(-4).toUpperCase()}`);
 export const inProfit = (d: Wrapped) => d.pnl > 0;
 export const hasPoints = (d: Wrapped) => (d.points?.points ?? 0) >= 1;
+/** 42's board ranks a wallet's own Points, so its rank goes with the total only when no pass adds to it. */
+export const pointsRank = (d: Wrapped) => (d.points && d.points.passes < 1 ? d.points.rank : null);
 
 // 42's own badge art (www.42.space/achievements/...), one file per badge code in public/art/badges
 const VOLUME = ["100", "1k", "10k", "100k", "500k", "1m", "5m"];
@@ -58,7 +60,7 @@ export function cardFacts(d: Wrapped, lang: Lang = "en"): { main: Fact[]; more: 
   if (badges > 0) main.push({ key: "badges", label: c.badges, value: badges, prefix: "", d: 0, note: null });
   else main.push({ key: "questions", label: c.questions, value: d.markets, prefix: "", d: 0, note: null });
   if (inProfit(d)) main.push({ key: "profit", label: c.profit, value: d.pnl, prefix: "+$", d: d.pnl >= 100_000 ? 0 : 2, note: null });
-  else if (hasPoints(d)) main.push({ key: "points", label: c.points, value: d.points!.points, prefix: "", d: 0, note: d.points!.rank ? `#${nf(d.points!.rank)}` : null });
+  else if (hasPoints(d)) main.push({ key: "points", label: c.points, value: d.points!.points, prefix: "", d: 0, note: pointsRank(d) ? `#${nf(pointsRank(d)!)}` : null });
   else main.push({ key: "trades", label: c.trades, value: d.trades, prefix: "", d: 0, note: null });
   const has = (k: Fact["key"]) => main.some((f) => f.key === k);
   const more: string[] = [];
